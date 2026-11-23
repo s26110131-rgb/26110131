@@ -1,9 +1,10 @@
+<!DOCTYPE html>
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PLAYER PORTAL // WEB DEV QUEST</title>
-  <!-- Google Fonts: Orbitron (科技電競字體) & Press Start 2P -->
+  <!-- Google Fonts: Orbitron (科技電競字體) & Noto Sans TC -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800;900&family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
@@ -247,7 +248,7 @@
     }
 
     .progress-fill {
-      width: 31.25%; /* 5/16 = 31.25% */
+      width: 37.5%; /* 6/16 = 37.5% */
       height: 100%;
       background: linear-gradient(90deg, var(--cyan), var(--pink));
       box-shadow: 0 0 10px var(--cyan);
@@ -408,6 +409,7 @@
       text-shadow: 0 0 10px rgba(0, 243, 255, 0.8);
     }
 
+    /* Week 2 專屬桃紅霓虹樣式 */
     .quest-card.unlocked:nth-child(2) {
       border-color: rgba(255, 0, 85, 0.4);
     }
@@ -423,6 +425,69 @@
     .quest-card.unlocked:nth-child(2):hover {
       border-color: var(--pink);
       box-shadow: 0 10px 30px rgba(255, 0, 85, 0.3), inset 0 0 15px rgba(255, 0, 85, 0.1);
+    }
+
+    /* Week 4 專屬霓虹綠樣式 */
+    .quest-card.unlocked:nth-child(4) {
+      border-color: rgba(0, 255, 102, 0.45);
+    }
+    .quest-card.unlocked:nth-child(4)::before {
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+    .quest-card.unlocked:nth-child(4) .quest-week {
+      background: rgba(0, 255, 102, 0.15);
+      color: var(--green);
+      border-color: rgba(0, 255, 102, 0.45);
+    }
+    .quest-card.unlocked:nth-child(4):hover {
+      border-color: var(--green);
+      box-shadow: 0 10px 30px rgba(0, 255, 102, 0.3), inset 0 0 15px rgba(0, 255, 102, 0.12);
+    }
+    .quest-card.unlocked:nth-child(4):hover .quest-title {
+      text-shadow: 0 0 10px rgba(0, 255, 102, 0.85);
+    }
+
+    /* Week 5 專屬紫色霓虹樣式 */
+    .quest-card.unlocked:nth-child(5) {
+      border-color: rgba(157, 0, 255, 0.5);
+    }
+    .quest-card.unlocked:nth-child(5)::before {
+      background: var(--purple);
+      box-shadow: 0 0 10px var(--purple);
+    }
+    .quest-card.unlocked:nth-child(5) .quest-week {
+      background: rgba(157, 0, 255, 0.18);
+      color: #d896ff;
+      border-color: rgba(157, 0, 255, 0.5);
+    }
+    .quest-card.unlocked:nth-child(5):hover {
+      border-color: var(--purple);
+      box-shadow: 0 10px 30px rgba(157, 0, 255, 0.35), inset 0 0 15px rgba(157, 0, 255, 0.15);
+    }
+    .quest-card.unlocked:nth-child(5):hover .quest-title {
+      text-shadow: 0 0 10px rgba(157, 0, 255, 0.9);
+    }
+
+    /* Week 6 專屬金色霓虹樣式 */
+    .quest-card.unlocked:nth-child(6) {
+      border-color: rgba(255, 190, 0, 0.5);
+    }
+    .quest-card.unlocked:nth-child(6)::before {
+      background: var(--gold);
+      box-shadow: 0 0 10px var(--gold);
+    }
+    .quest-card.unlocked:nth-child(6) .quest-week {
+      background: rgba(255, 190, 0, 0.18);
+      color: #ffd866;
+      border-color: rgba(255, 190, 0, 0.5);
+    }
+    .quest-card.unlocked:nth-child(6):hover {
+      border-color: var(--gold);
+      box-shadow: 0 10px 30px rgba(255, 190, 0, 0.35), inset 0 0 15px rgba(255, 190, 0, 0.15);
+    }
+    .quest-card.unlocked:nth-child(6):hover .quest-title {
+      text-shadow: 0 0 10px rgba(255, 190, 0, 0.9);
     }
 
     .quest-card.locked {
@@ -498,8 +563,8 @@
       <!-- EXP / Level Progress Bar -->
       <div class="stats-bar">
         <div class="stats-info">
-          <span class="stats-level">LVL. 05 / 16</span>
-          <span class="stats-exp">EXP: 31.25%</span>
+          <span class="stats-level">LVL. 06 / 16</span>
+          <span class="stats-exp">EXP: 37.5%</span>
         </div>
         <div class="progress-track">
           <div class="progress-fill"></div>
@@ -557,13 +622,13 @@
           <div class="quest-title">Week 5 - 心電感應</div>
         </a>
 
-        <!-- WEEK 6 (Locked) -->
-        <a href="#" class="quest-card locked" onclick="event.preventDefault();">
+        <!-- WEEK 6 (Unlocked) -->
+        <a href="w6/index.html" class="quest-card unlocked">
           <div class="quest-header">
             <span class="quest-week">STAGE 06</span>
-            <span class="quest-status">🔒 LOCKED</span>
+            <span class="quest-status">✓ UNLOCKED</span>
           </div>
-          <div class="quest-title">Week 6 - 未解鎖任務</div>
+          <div class="quest-title">Week 6 - 拍照二選一投票器</div>
         </a>
 
         <!-- WEEK 7 (Locked) -->
