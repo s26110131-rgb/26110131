@@ -1,0 +1,2587 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>麥當勞 MFY 內外場真實模擬器 (單人分工 / 多人連線版)</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .font-mono-num {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        @keyframes pulse-urgent {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+        }
+        .urgent-order {
+            animation: pulse-urgent 1.2s infinite;
+        }
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(0.95); opacity: 1; }
+            100% { transform: translateY(-38px) scale(1.08); opacity: 0; }
+        }
+        .float-feedback {
+            animation: floatUp 0.9s ease-out forwards;
+            pointer-events: none;
+        }
+        ::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(251, 191, 36, 0.5);
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col overflow-x-hidden">
+
+    <!-- 頂部狀態列：KDS 統計與工作站模式資訊 -->
+    <header class="bg-red-700 border-b-4 border-yellow-400 px-3 sm:px-6 py-2.5 shadow-lg sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <!-- 品牌與模式標籤 -->
+            <div class="flex items-center gap-2.5">
+                <div class="bg-yellow-400 text-red-700 font-black text-xl sm:text-2xl w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shadow-inner">
+                    M
+                </div>
+                <div>
+                    <h1 class="font-black text-base sm:text-lg tracking-tight text-white leading-none flex items-center gap-2">
+                        <span>MFY 內外場實戰模擬</span>
+                        <span id="header-mode-badge" class="bg-slate-900/80 text-yellow-300 text-[10px] sm:text-xs px-2 py-0.5 rounded-full border border-yellow-400/50">
+                            準備大廳
+                        </span>
+                    </h1>
+                    <p id="header-role-desc" class="text-[11px] sm:text-xs text-yellow-200 font-semibold mt-0.5">
+                        單人最多選 2 站（其餘 AI 支援）或多人即時連線分工
+                    </p>
+                </div>
+            </div>
+
+            <!-- 數據儀表板 -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- 返回大廳按鈕 -->
+                <button id="btn-back-lobby" onclick="returnToLobby()" class="hidden bg-slate-900/90 hover:bg-slate-800 text-slate-200 text-xs font-bold px-2.5 py-1.5 rounded-xl border border-slate-600 transition">
+                    🚪 切換角色/大廳
+                </button>
+                <!-- 營業剩餘時間 -->
+                <div class="bg-slate-900/90 border border-slate-700 rounded-xl px-2.5 sm:px-3 py-1 text-center min-w-[68px]">
+                    <div class="text-[10px] text-slate-400 font-bold uppercase">班次剩餘</div>
+                    <div id="timer-display" class="font-mono-num text-base sm:text-xl font-extrabold text-yellow-400">02:00</div>
+                </div>
+                <!-- 營業額 -->
+                <div class="bg-slate-900/90 border border-slate-700 rounded-xl px-2.5 sm:px-3 py-1 text-center min-w-[78px]">
+                    <div class="text-[10px] text-slate-400 font-bold uppercase">班次營收</div>
+                    <div id="score-display" class="font-mono-num text-base sm:text-xl font-extrabold text-emerald-400">$0</div>
+                </div>
+                <!-- 連擊倍率 -->
+                <div class="bg-slate-900/90 border border-slate-700 rounded-xl px-2.5 sm:px-3 py-1 text-center min-w-[62px]">
+                    <div class="text-[10px] text-slate-400 font-bold uppercase">COMBO</div>
+                    <div id="combo-display" class="font-mono-num text-base sm:text-xl font-extrabold text-amber-300">x1</div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- KDS 訂單顯示螢幕 (Kitchen Display System) -->
+    <section id="kds-section" class="hidden bg-slate-900 border-b border-slate-800 px-3 sm:px-6 py-2.5 shadow-inner">
+        <div class="max-w-7xl mx-auto">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <div class="flex items-center gap-2">
+                    <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+                    <h2 class="text-xs sm:text-sm font-black tracking-wider text-slate-200 uppercase">
+                        KDS 生產線總螢幕 (廚房備餐 / 外場集餐 BUMP 出餐)
+                    </h2>
+                </div>
+                <div id="active-stations-summary" class="text-xs font-bold text-amber-300">
+                    負責工作站載入中...
+                </div>
+            </div>
+
+            <!-- 橫向訂單列表 -->
+            <div id="orders-container" class="flex gap-2.5 overflow-x-auto pb-1.5 min-h-[145px] items-stretch">
+                <div class="w-full flex items-center justify-center text-slate-500 text-sm font-semibold border-2 border-dashed border-slate-800 rounded-2xl p-4">
+                    等待 POS 櫃檯輸入訂單...
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 主工作區容器：動態顯示玩家選擇的工作站 -->
+    <main id="game-workspace" class="hidden flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 flex flex-col gap-3">
+        <!-- AI 夥伴協作狀態提示列 -->
+        <div id="ai-helper-banner" class="bg-slate-900/90 border border-slate-700/80 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2">
+                <span class="bg-indigo-600 text-white font-black px-2 py-0.5 rounded-md">🤖 AI 夥伴動態</span>
+                <span id="ai-status-text" class="text-slate-300 font-semibold">其餘未選工作站由 AI 夥伴自動補貨與支援出餐中...</span>
+            </div>
+            <div id="chute-alert-text" class="text-amber-300 font-bold"></div>
+        </div>
+
+        <!-- 動態工作站網格 (根據單人 1~2 站或多人認領站點自動調整欄數) -->
+        <div id="stations-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-start">
+
+            <!-- ============================================================== -->
+            <!-- 【內場 K1】：煎炸與 UHC 保溫櫃備料站                             -->
+            <!-- ============================================================== -->
+            <div id="station-k_grill" data-station="k_grill" class="station-card hidden bg-slate-900/90 border-2 border-orange-500/40 rounded-2xl p-3.5 shadow-xl flex flex-col gap-2.5">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <h3 class="font-black text-sm sm:text-base text-orange-400 flex items-center gap-1.5">
+                        <span>🔥 K1 煎炸與 UHC 備料站</span>
+                    </h3>
+                    <span class="station-owner-badge text-[11px] bg-orange-950 text-orange-300 px-2 py-0.5 rounded-full font-bold">我的崗位</span>
+                </div>
+
+                <!-- 雙面貝殼煎爐 -->
+                <div class="grid grid-cols-2 gap-2">
+                    <div id="grill-slot-0" onclick="interactGrill(0, event)" class="cursor-pointer bg-slate-950 hover:bg-slate-900 border-2 border-slate-700 rounded-xl p-2.5 text-center transition active:scale-95 flex flex-col justify-between min-h-[104px]">
+                        <div class="text-xs font-bold text-slate-400">左貝殼煎爐 #1</div>
+                        <div class="my-1 text-2xl">🥩</div>
+                        <div class="text-[11px] font-bold text-slate-300">點擊放 10:1 牛肉</div>
+                        <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden mt-1">
+                            <div class="bg-orange-500 h-full w-0 transition-all duration-100"></div>
+                        </div>
+                    </div>
+                    <div id="grill-slot-1" onclick="interactGrill(1, event)" class="cursor-pointer bg-slate-950 hover:bg-slate-900 border-2 border-slate-700 rounded-xl p-2.5 text-center transition active:scale-95 flex flex-col justify-between min-h-[104px]">
+                        <div class="text-xs font-bold text-slate-400">右貝殼煎爐 #2</div>
+                        <div class="my-1 text-2xl">🍗</div>
+                        <div class="text-[11px] font-bold text-slate-300">點擊放麥香雞排</div>
+                        <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden mt-1">
+                            <div class="bg-amber-500 h-full w-0 transition-all duration-100"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- UHC 智慧保溫櫃 -->
+                <div class="bg-slate-950 rounded-xl p-2.5 border border-slate-800">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="text-xs font-black text-amber-300">🗄️ UHC 保溫櫃 (最多 6 盤)</span>
+                        <span class="text-[10px] text-slate-400">紅燈過期請點擊丟棄</span>
+                    </div>
+                    <div id="uhc-container" class="grid grid-cols-3 gap-1.5 min-h-[60px]"></div>
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- 【內場 K2】：烤麵包與 MFY 倒裝組裝線                           -->
+            <!-- ============================================================== -->
+            <div id="station-k_prep" data-station="k_prep" class="station-card hidden bg-slate-900/90 border-2 border-amber-500/40 rounded-2xl p-3.5 shadow-xl flex flex-col gap-2.5">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <h3 class="font-black text-sm sm:text-base text-amber-400 flex items-center gap-1.5">
+                        <span>🍔 K2 烤麵包與 MFY 組裝線</span>
+                    </h3>
+                    <span class="station-owner-badge text-[11px] bg-amber-950 text-amber-300 px-2 py-0.5 rounded-full font-bold">我的崗位</span>
+                </div>
+
+                <!-- 垂直烤麵包機與待命區 -->
+                <div class="bg-slate-950 rounded-xl p-2 border border-slate-800 flex items-center justify-between gap-2">
+                    <button onclick="toastBuns(event)" id="btn-toaster" class="bg-amber-600 hover:bg-amber-500 active:scale-95 text-white font-black px-2.5 py-1.5 rounded-lg text-xs shadow transition flex items-center gap-1.5">
+                        <span>🍞 烘烤麵包</span>
+                        <span id="toaster-timer" class="font-mono-num text-[11px] bg-black/30 px-1.5 py-0.5 rounded">待命</span>
+                    </button>
+                    <div class="text-xs font-bold text-slate-300">
+                        已烤麵包：<span id="toasted-buns-count" class="font-mono-num text-base font-black text-amber-400">2</span> 份
+                    </div>
+                </div>
+
+                <!-- 1. 選擇包裝 -->
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button onclick="selectWrapper('bigmac', event)" class="bg-amber-700/80 hover:bg-amber-600 active:scale-95 text-white font-bold py-1.5 px-1.5 rounded-xl text-xs border border-amber-400/30 transition">
+                        📦 大麥克盒
+                    </button>
+                    <button onclick="selectWrapper('cheeseburger', event)" class="bg-yellow-700/80 hover:bg-yellow-600 active:scale-95 text-white font-bold py-1.5 px-1.5 rounded-xl text-xs border border-yellow-400/30 transition">
+                        📄 吉事漢堡紙
+                    </button>
+                    <button onclick="selectWrapper('mcchicken', event)" class="bg-orange-700/80 hover:bg-orange-600 active:scale-95 text-white font-bold py-1.5 px-1.5 rounded-xl text-xs border border-orange-400/30 transition">
+                        📄 麥香雞紙
+                    </button>
+                </div>
+
+                <!-- 2. 倒裝組裝工作區 -->
+                <div class="bg-slate-950 border-2 border-dashed border-slate-700 rounded-xl p-2.5 flex flex-col justify-between min-h-[100px]">
+                    <div class="flex items-center justify-between">
+                        <span id="prep-target-title" class="text-xs font-black text-amber-300">請先選擇包裝盒/包裝紙</span>
+                        <button onclick="clearPrep(event)" class="text-[11px] text-rose-400 hover:text-rose-300 font-bold px-2 py-0.5 rounded bg-rose-950/50">
+                            🗑️ 報廢重做
+                        </button>
+                    </div>
+                    <div id="prep-layers-view" class="my-1.5 flex flex-wrap items-center justify-center gap-1 min-h-[30px]">
+                        <span class="text-xs text-slate-600">倒裝法：包裝 → 烤麵包 → 醬料 → 配料 → UHC肉排</span>
+                    </div>
+                    <button id="btn-finish-burger" onclick="finishBurgerToChute(event)" disabled class="w-full py-1.5 rounded-xl font-black text-xs bg-slate-800 text-slate-500 cursor-not-allowed transition">
+                        📥 翻轉打包並送入 HLZ 滑道
+                    </button>
+                </div>
+
+                <!-- 3. 醬料槍、配料與 UHC 肉排取用 -->
+                <div class="grid grid-cols-4 gap-1 text-[11px]">
+                    <button onclick="addIngredient('bun', event)" class="bg-amber-600 hover:bg-amber-500 active:scale-95 text-white font-bold py-1.5 rounded-lg">🍞 烤麵包</button>
+                    <button onclick="addIngredient('mac_sauce', event)" class="bg-orange-500 hover:bg-orange-400 active:scale-95 text-slate-950 font-black py-1.5 rounded-lg">🔫 大麥克醬</button>
+                    <button onclick="addIngredient('ketchup_mustard', event)" class="bg-red-600 hover:bg-red-500 active:scale-95 text-white font-bold py-1.5 rounded-lg">🔫 番茄黃芥</button>
+                    <button onclick="addIngredient('mayo', event)" class="bg-slate-200 hover:bg-white active:scale-95 text-slate-900 font-black py-1.5 rounded-lg">🔫 美乃滋</button>
+                    <button onclick="addIngredient('lettuce', event)" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold py-1.5 rounded-lg">🥬 切絲生菜</button>
+                    <button onclick="addIngredient('pickle', event)" class="bg-lime-700 hover:bg-lime-600 active:scale-95 text-white font-bold py-1.5 rounded-lg">🥒 酸黃瓜</button>
+                    <button onclick="addIngredient('cheese', event)" class="bg-yellow-500 hover:bg-yellow-400 active:scale-95 text-slate-950 font-black py-1.5 rounded-lg">🧀 吉事片</button>
+                    <button onclick="pullMeatFromUHC('beef', event)" class="bg-amber-900 hover:bg-amber-800 border border-amber-500/40 active:scale-95 text-amber-200 font-bold py-1.5 rounded-lg">🥩 取牛肉</button>
+                    <button onclick="pullMeatFromUHC('chicken', event)" class="col-span-4 bg-orange-900 hover:bg-orange-800 border border-orange-500/40 active:scale-95 text-orange-200 font-bold py-1 rounded-lg">🍗 取 UHC 麥香雞排</button>
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- 【內場 K3】：炸物與薯條站 (含 30秒 Duty 搖籃 + 大中小薯鏟裝)     -->
+            <!-- ============================================================== -->
+            <div id="station-k_fry" data-station="k_fry" class="station-card hidden bg-slate-900/90 border-2 border-yellow-500/40 rounded-2xl p-3.5 shadow-xl flex flex-col gap-2.5">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <h3 class="font-black text-sm sm:text-base text-yellow-400 flex items-center gap-1.5">
+                        <span>🍟 K3 炸物與薯條站</span>
+                    </h3>
+                    <span class="station-owner-badge text-[11px] bg-yellow-950 text-yellow-300 px-2 py-0.5 rounded-full font-bold">我的崗位</span>
+                </div>
+
+                <!-- 雙油炸籃 -->
+                <div class="grid grid-cols-2 gap-2">
+                    <div id="fryer-slot-0" onclick="interactFryer(0, event)" class="cursor-pointer bg-slate-950 hover:bg-slate-900 border-2 border-slate-700 rounded-xl p-2 text-center transition active:scale-95 flex flex-col justify-between min-h-[86px]">
+                        <div class="text-[11px] font-bold text-slate-400">1號油炸籃</div>
+                        <div class="text-xl">🧺</div>
+                        <div class="text-[11px] font-bold text-slate-300">點擊下鍋炸薯條</div>
+                        <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden mt-1">
+                            <div class="bg-yellow-400 h-full w-0 transition-all duration-100"></div>
+                        </div>
+                    </div>
+                    <div id="fryer-slot-1" onclick="interactFryer(1, event)" class="cursor-pointer bg-slate-950 hover:bg-slate-900 border-2 border-slate-700 rounded-xl p-2 text-center transition active:scale-95 flex flex-col justify-between min-h-[86px]">
+                        <div class="text-[11px] font-bold text-slate-400">2號油炸籃</div>
+                        <div class="text-xl">🧺</div>
+                        <div class="text-[11px] font-bold text-slate-300">點擊下鍋炸薯條</div>
+                        <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden mt-1">
+                            <div class="bg-yellow-400 h-full w-0 transition-all duration-100"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 未灑鹽 / 已灑鹽雙保溫槽 -->
+                <div class="bg-slate-900 rounded-xl p-2 border border-slate-700 space-y-1.5">
+                    <div class="flex items-center justify-between text-[11px] font-black text-amber-300">
+                        <span>🍟 雙區保溫槽庫存：</span>
+                        <button onclick="saltFries(event)" class="bg-sky-600 hover:bg-sky-500 active:scale-95 text-white font-black px-2 py-0.5 rounded text-[10px] shadow transition">
+                            🧂 灑鹽調味器
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5 text-center">
+                        <div class="bg-slate-950 rounded-lg p-1.5 border border-emerald-500/40">
+                            <div class="text-[10px] text-emerald-400 font-bold">🌿 未灑鹽區 (去鹽用)</div>
+                            <div id="fries-nosalt-bulk" class="font-mono-num text-lg font-black text-white">0</div>
+                        </div>
+                        <div class="bg-slate-950 rounded-lg p-1.5 border border-sky-500/40">
+                            <div class="text-[10px] text-sky-400 font-bold">🧂 已灑鹽區 (一般用)</div>
+                            <div id="fries-salted-bulk" class="font-mono-num text-lg font-black text-white">0</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- K3 負責鏟裝大/中/小薯 -->
+                <div class="bg-slate-900 rounded-xl p-2 border border-amber-500/40 space-y-1.5">
+                    <div class="text-[10px] font-black text-amber-300">🥄 鏟裝薯條至待出餐架 (S:1份 / M:2份 / L:3份)：</div>
+                    <div class="grid grid-cols-3 gap-1">
+                        <button onclick="scoopFries('S', false, event)" class="bg-red-600 hover:bg-red-500 active:scale-95 text-white font-black py-1 rounded text-[11px]">🍟 鏟小薯</button>
+                        <button onclick="scoopFries('M', false, event)" class="bg-red-700 hover:bg-red-600 active:scale-95 text-white font-black py-1 rounded text-[11px]">🍟 鏟中薯</button>
+                        <button onclick="scoopFries('L', false, event)" class="bg-red-800 hover:bg-red-700 active:scale-95 text-white font-black py-1 rounded text-[11px]">🍟 鏟大薯</button>
+                        <button onclick="scoopFries('S', true, event)" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black py-1 rounded text-[10px]">🌿 去鹽小薯</button>
+                        <button onclick="scoopFries('M', true, event)" class="bg-emerald-700 hover:bg-emerald-600 active:scale-95 text-white font-black py-1 rounded text-[10px]">🌿 去鹽中薯</button>
+                        <button onclick="scoopFries('L', true, event)" class="bg-emerald-800 hover:bg-emerald-700 active:scale-95 text-white font-black py-1 rounded text-[10px]">🌿 去鹽大薯</button>
+                    </div>
+                    <div class="bg-slate-950 rounded-lg p-1.5 border border-slate-800 space-y-1">
+                        <div class="text-[10px] text-slate-400 font-bold">
+                            📦 正常鹽薯條架 (大:<span id="fries-salted-L-count" class="text-amber-300">0</span>/8 | 中:<span id="fries-salted-M-count" class="text-amber-300">0</span>/8 | 小:<span id="fries-salted-S-count" class="text-amber-300">0</span>/4)：
+                        </div>
+                        <div id="k3-fries-salted-shelf" class="flex flex-wrap gap-1 min-h-[22px] items-center">
+                            <span class="text-[10px] text-slate-600">尚未鏟裝正常鹽薯條...</span>
+                        </div>
+                        <div class="text-[10px] text-emerald-400 font-bold pt-1 border-t border-slate-800">
+                            🌿 去鹽薯條專屬排 (<span id="fries-nosalt-shelf-count" class="text-emerald-300">0</span>/6)：
+                        </div>
+                        <div id="k3-fries-nosalt-shelf" class="flex flex-wrap gap-1 min-h-[22px] items-center">
+                            <span class="text-[10px] text-slate-600">尚未鏟裝去鹽薯條...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- 【外場 F1】：櫃檯點餐站 (POS Counter)                          -->
+            <!-- ============================================================== -->
+            <div id="station-f_pos" data-station="f_pos" class="station-card hidden bg-slate-900/90 border-2 border-indigo-500/40 rounded-2xl p-3.5 shadow-xl flex flex-col gap-2.5">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <h3 class="font-black text-sm sm:text-base text-indigo-400 flex items-center gap-1.5">
+                        <span>🖥️ F1 櫃檯點餐站 (POS)</span>
+                    </h3>
+                    <span class="station-owner-badge text-[11px] bg-indigo-950 text-indigo-300 px-2 py-0.5 rounded-full font-bold">我的崗位</span>
+                </div>
+
+                <!-- 排隊顧客需求氣泡 -->
+                <div class="bg-slate-950 rounded-xl p-2.5 border border-slate-800">
+                    <div class="flex items-center justify-between text-xs mb-1">
+                        <span class="font-bold text-slate-400">排隊顧客數：<span id="pos-queue-count" class="text-amber-300 font-black">0</span> 位</span>
+                        <span class="text-[10px] text-slate-400">核對下方 POS 按鍵並送單</span>
+                    </div>
+                    <div id="pos-customer-card" class="bg-slate-900 rounded-xl p-2.5 border border-indigo-500/30 min-h-[68px] flex flex-col justify-center">
+                        <span class="text-xs text-slate-500 font-bold">目前窗口無排隊顧客...</span>
+                    </div>
+                </div>
+
+                <!-- 互動式 POS 點餐鍵盤 -->
+                <div class="bg-slate-950 rounded-xl p-2.5 border border-slate-800 space-y-2 text-xs">
+                    <div class="flex items-center justify-between bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-700">
+                        <span id="pos-draft-preview" class="font-bold text-amber-300 truncate">POS 待送單：尚未輸入品項</span>
+                        <button onclick="clearPosDraft()" class="text-[10px] text-rose-400 hover:text-rose-300 font-bold shrink-0 ml-2">清除</button>
+                    </div>
+
+                    <div class="text-[10px] text-slate-400 font-bold">主餐 & 客製化：</div>
+                    <div class="grid grid-cols-3 gap-1">
+                        <button onclick="setPosDraftBurger('bigmac', event)" class="bg-amber-700 hover:bg-amber-600 text-white font-bold py-1.5 rounded">🍔 大麥克</button>
+                        <button onclick="setPosDraftBurger('cheeseburger', event)" class="bg-yellow-700 hover:bg-yellow-600 text-white font-bold py-1.5 rounded">🧀 吉事漢堡</button>
+                        <button onclick="setPosDraftBurger('mcchicken', event)" class="bg-orange-700 hover:bg-orange-600 text-white font-bold py-1.5 rounded">🍗 麥香雞</button>
+                        <button onclick="togglePosCustom('no_pickle', event)" class="bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold py-1 rounded text-[11px]">🥒 去酸黃瓜</button>
+                        <button onclick="togglePosCustom('extra_sauce', event)" class="bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold py-1 rounded text-[11px]">✨ 多醬</button>
+                        <button onclick="togglePosCustom('none', event)" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-1 rounded text-[11px]">標準口味</button>
+                    </div>
+
+                    <div class="text-[10px] text-slate-400 font-bold pt-0.5">配餐區 (大 / 中 / 小薯)：</div>
+                    <div class="grid grid-cols-3 gap-1">
+                        <button onclick="setPosDraftFries('S', false, event)" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-1 rounded">🍟 小薯</button>
+                        <button onclick="setPosDraftFries('M', false, event)" class="bg-amber-600 hover:bg-amber-500 text-white font-black py-1 rounded">🍟 中薯</button>
+                        <button onclick="setPosDraftFries('L', false, event)" class="bg-amber-700 hover:bg-amber-600 text-white font-black py-1 rounded">🍟 大薯</button>
+                        <button onclick="setPosDraftFries('S', true, event)" class="bg-emerald-600 hover:bg-emerald-500 text-white font-black py-1 rounded text-[10px]">🌿 去鹽小薯</button>
+                        <button onclick="setPosDraftFries('M', true, event)" class="bg-emerald-700 hover:bg-emerald-600 text-white font-black py-1 rounded text-[10px]">🌿 去鹽中薯</button>
+                        <button onclick="setPosDraftFries('L', true, event)" class="bg-emerald-800 hover:bg-emerald-700 text-white font-black py-1 rounded text-[10px]">🌿 去鹽大薯</button>
+                    </div>
+
+                    <div class="text-[10px] text-slate-400 font-bold pt-0.5">飲品 / 甜點區：</div>
+                    <div class="grid grid-cols-3 gap-1">
+                        <button onclick="setPosDraftDrink('cola', false, event)" class="bg-rose-700 hover:bg-rose-600 text-white font-bold py-1 rounded">🥤 可樂</button>
+                        <button onclick="setPosDraftDrink('cola', true, event)" class="bg-rose-900 hover:bg-rose-800 text-rose-200 font-bold py-1 rounded text-[11px]">🥤 去冰可樂</button>
+                        <button onclick="setPosDraftDrink('sprite', false, event)" class="bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-1 rounded">🍋 雪碧</button>
+                        <button onclick="setPosDraftDrink('sprite', true, event)" class="bg-emerald-900 hover:bg-emerald-800 text-emerald-200 font-bold py-1 rounded text-[11px]">🍋 去冰雪碧</button>
+                        <button onclick="setPosDraftDrink('soup', false, event)" class="bg-amber-600 hover:bg-amber-500 text-white font-black py-1 rounded">🌽 玉米濃湯</button>
+                        <button onclick="setPosDraftDrink('mcflurry', false, event)" class="bg-purple-700 hover:bg-purple-600 text-white font-bold py-1 rounded">🍨 冰炫風</button>
+                    </div>
+
+                    <button onclick="submitPosOrder(event)" class="w-full py-2 bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-black rounded-xl text-xs shadow transition">
+                        📤 送單至 KDS 生產線 (SEND)
+                    </button>
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- 【外場 F2】：飲料與 McCafé 甜點站                              -->
+            <!-- ============================================================== -->
+            <div id="station-f_drink" data-station="f_drink" class="station-card hidden bg-slate-900/90 border-2 border-sky-500/40 rounded-2xl p-3.5 shadow-xl flex flex-col gap-2.5">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <h3 class="font-black text-sm sm:text-base text-sky-400 flex items-center gap-1.5">
+                        <span>🥤 F2 飲料與 McCafé 站</span>
+                    </h3>
+                    <span class="station-owner-badge text-[11px] bg-sky-950 text-sky-300 px-2 py-0.5 rounded-full font-bold">我的崗位</span>
+                </div>
+
+                <!-- 自動飲料機 + 玉米濃湯 -->
+                <div class="grid grid-cols-2 gap-1.5 text-xs">
+                    <button onclick="startDrink('cola', false, event)" id="drink-btn-cola" class="bg-rose-950/90 hover:bg-rose-900 border border-rose-500/40 rounded-xl p-2 text-left transition active:scale-95">
+                        <div class="font-black text-rose-300">🥤 可樂 (加冰)</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5">點擊製杯並放入出餐架</div>
+                    </button>
+                    <button onclick="startDrink('cola', true, event)" class="bg-rose-950/70 hover:bg-rose-900 border border-rose-400/30 rounded-xl p-2 text-left transition active:scale-95">
+                        <div class="font-black text-rose-200">🥤 可樂 (去冰)</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5">免加冰直接注滿</div>
+                    </button>
+                    <button onclick="startDrink('sprite', false, event)" id="drink-btn-sprite" class="bg-emerald-950/90 hover:bg-emerald-900 border border-emerald-500/40 rounded-xl p-2 text-left transition active:scale-95">
+                        <div class="font-black text-emerald-300">🍋 雪碧 (加冰)</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5">點擊製杯並放入出餐架</div>
+                    </button>
+                    <button onclick="startDrink('sprite', true, event)" class="bg-emerald-950/70 hover:bg-emerald-900 border border-emerald-400/30 rounded-xl p-2 text-left transition active:scale-95">
+                        <div class="font-black text-emerald-200">🍋 雪碧 (去冰)</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5">免加冰直接注滿</div>
+                    </button>
+                    <button onclick="startDrink('soup', false, event)" class="col-span-2 bg-amber-900/80 hover:bg-amber-800 border border-amber-400/40 rounded-xl p-2 text-center transition active:scale-95">
+                        <div class="font-black text-amber-200">🌽 裝盛熱玉米濃湯 (放入飲品出餐架)</div>
+                    </button>
+                </div>
+
+                <!-- 經典 Oreo 冰炫風機 -->
+                <div class="bg-slate-950 rounded-xl p-2.5 border border-purple-500/40 flex items-center justify-between gap-2">
+                    <div>
+                        <div class="text-xs font-black text-purple-300">🍨 Oreo 冰炫風機</div>
+                        <div id="mcflurry-status-text" class="text-[11px] text-emerald-400 font-bold">狀態：運轉正常</div>
+                    </div>
+                    <button onclick="makeMcFlurry(event)" id="btn-mcflurry" class="bg-purple-600 hover:bg-purple-500 active:scale-95 text-white font-black px-3 py-1.5 rounded-xl text-xs shadow transition">
+                        製作冰炫風
+                    </button>
+                </div>
+
+                <!-- 飲品待出餐架狀態 -->
+                <div class="bg-slate-950 rounded-xl p-2 border border-slate-800">
+                    <div class="text-[10px] font-bold text-slate-400 mb-1">🍹 飲品/甜點待出餐架 (<span id="bev-shelf-count" class="text-sky-300">0</span>/5)：</div>
+                    <div id="f2-bev-shelf-list" class="flex flex-wrap gap-1 min-h-[24px]">
+                        <span class="text-[10px] text-slate-600">尚未備好飲品...</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- 【外場 F3】：HLZ 集餐與出餐打包站                              -->
+            <!-- ============================================================== -->
+            <div id="station-f_exp" data-station="f_exp" class="station-card hidden bg-slate-900/90 border-2 border-emerald-500/40 rounded-2xl p-3.5 shadow-xl flex flex-col gap-2.5">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <h3 class="font-black text-sm sm:text-base text-emerald-400 flex items-center gap-1.5">
+                        <span>🛎️ F3 HLZ 集餐與出餐打包站</span>
+                    </h3>
+                    <span class="station-owner-badge text-[11px] bg-emerald-950 text-emerald-300 px-2 py-0.5 rounded-full font-bold">我的崗位</span>
+                </div>
+
+                <!-- HLZ 保溫滑道 (內場送出的漢堡) -->
+                <div class="bg-slate-950 rounded-xl p-2 border border-amber-500/40">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-xs font-black text-amber-300">🛝 HLZ 保溫滑道 (點擊取漢堡上盤)</span>
+                        <span id="hlz-count" class="text-[11px] font-mono-num text-slate-400">0 / 5</span>
+                    </div>
+                    <div id="hlz-chute-container" class="flex gap-1.5 overflow-x-auto min-h-[42px] items-center pb-0.5">
+                        <span class="text-[11px] text-slate-600">等待內場打包送入滑道...</span>
+                    </div>
+                </div>
+
+                <!-- 拿取 K3 鏟好的薯條 + F2 備好的飲品 -->
+                <div class="bg-slate-900 rounded-xl p-2 border border-amber-400/40 space-y-1.5">
+                    <div>
+                        <div class="text-[10px] font-black text-amber-300 mb-1">🍟 正常鹽薯條架 (大8 / 中8 / 小4)：</div>
+                        <div id="f3-fries-salted-picker" class="flex flex-wrap gap-1 min-h-[24px]">
+                            <span class="text-[10px] text-slate-600">等待 K3 薯條站鏟裝上架...</span>
+                        </div>
+                    </div>
+                    <div class="pt-1 border-t border-slate-800">
+                        <div class="text-[10px] font-black text-emerald-400 mb-1">🌿 去鹽薯條專屬排 (最多6份)：</div>
+                        <div id="f3-fries-nosalt-picker" class="flex flex-wrap gap-1 min-h-[24px]">
+                            <span class="text-[10px] text-slate-600">無去鹽薯條...</span>
+                        </div>
+                    </div>
+                    <div class="pt-1 border-t border-slate-800">
+                        <div class="text-[10px] font-black text-sky-300 mb-1">🍹 點擊拿取 F2 已備好飲品/甜點：</div>
+                        <div id="f3-beverage-picker" class="flex flex-wrap gap-1 min-h-[26px]">
+                            <span class="text-[10px] text-slate-600">等待飲料站出杯...</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 紅色出餐托盤 -->
+                <div class="bg-red-700 rounded-2xl p-2.5 border-2 border-red-400 shadow-lg flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="text-xs font-black text-white uppercase">🔴 集餐出餐托盤 (對照上方 KDS 點擊 BUMP 出餐)</span>
+                        <button onclick="clearTray(event)" class="text-[11px] bg-black/35 hover:bg-black/50 text-yellow-200 font-bold px-2 py-0.5 rounded-lg">
+                            清空重組
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-3 gap-1.5 text-center text-xs font-bold">
+                        <div id="tray-burger" class="bg-black/35 rounded-lg p-1.5 border border-white/10 text-slate-300 flex flex-col justify-center min-h-[46px]">
+                            無主餐
+                        </div>
+                        <div id="tray-fries" class="bg-black/35 rounded-lg p-1.5 border border-white/10 text-slate-300 flex flex-col justify-center min-h-[46px]">
+                            無配餐
+                        </div>
+                        <div id="tray-drink" class="bg-black/35 rounded-lg p-1.5 border border-white/10 text-slate-300 flex flex-col justify-center min-h-[46px]">
+                            無飲料
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- ====================================================================== -->
+    <!-- 遊戲大廳 Modal：支援 單人分工 (廚房/外場 最多2站) 與 多人連線 (房號認領) -->
+    <!-- ====================================================================== -->
+    <div id="lobby-modal" class="fixed inset-0 bg-slate-950/95 backdrop-blur-md z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-slate-900 border-2 border-yellow-400 rounded-3xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl my-auto">
+            <div class="text-center mb-4">
+                <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-red-600 text-yellow-400 font-black text-3xl mb-2 shadow-lg border-2 border-yellow-400">
+                    M
+                </div>
+                <h2 class="text-xl sm:text-2xl font-black text-white">麥當勞 MFY 內外場班表系統</h2>
+                <p class="text-xs sm:text-sm text-slate-400 mt-1">請選擇「單人分工模式」或「多人即時連線」進入班次</p>
+            </div>
+
+            <!-- 頂部模式切換 Tab -->
+            <div class="grid grid-cols-2 gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800 mb-4">
+                <button id="tab-single" onclick="switchLobbyMode('single')" class="py-2 rounded-xl font-black text-xs sm:text-sm bg-yellow-400 text-red-900 shadow transition">
+                    👤 單人模式 (選區 + 最多2站)
+                </button>
+                <button id="tab-multi" onclick="switchLobbyMode('multi')" class="py-2 rounded-xl font-black text-xs sm:text-sm text-slate-400 hover:text-white transition">
+                    👥 多人即時連線 (團隊分工)
+                </button>
+            </div>
+
+            <!-- 【單人模式設定面板】 -->
+            <div id="panel-single" class="space-y-4">
+                <!-- 第一步：選擇想玩廚房或外場 -->
+                <div>
+                    <div class="text-xs font-black text-amber-300 mb-1.5">步驟 1：選擇本次班次負責區域</div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button id="role-btn-kitchen" onclick="selectSingleRole('kitchen')" class="p-3 rounded-2xl border-2 border-amber-400 bg-amber-950/40 text-left transition">
+                            <div class="font-black text-sm sm:text-base text-amber-300">🔥 廚房內場 (Kitchen)</div>
+                            <div class="text-[11px] text-slate-300 mt-0.5">煎爐肉排、烤麵包倒裝、炸薯條與鏟裝大中小薯</div>
+                        </button>
+                        <button id="role-btn-front" onclick="selectSingleRole('front')" class="p-3 rounded-2xl border-2 border-slate-700 bg-slate-950/60 text-left transition">
+                            <div class="font-black text-sm sm:text-base text-sky-300">🛎️ 外場櫃檯 (Front Counter)</div>
+                            <div class="text-[11px] text-slate-400 mt-0.5">POS 點餐輸入、飲料/濃湯/冰炫風、HLZ 集餐出餐</div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 第二步：勾選最多 2 個工作站 -->
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="text-xs font-black text-amber-300">步驟 2：勾選要親自操作的工作站（最多 2 站，其餘由 AI 支援）</span>
+                        <span id="single-selected-count" class="text-xs font-mono-num font-black text-emerald-400">已選 2 / 2 站</span>
+                    </div>
+                    <div id="single-stations-list" class="grid grid-cols-1 sm:grid-cols-3 gap-2"></div>
+                </div>
+
+                <button onclick="startSingleGame()" class="w-full py-3.5 bg-yellow-400 hover:bg-yellow-300 active:scale-95 text-red-900 font-black text-base sm:text-lg rounded-2xl shadow-lg transition">
+                    🔔 打卡上班！開始單人分工班次
+                </button>
+            </div>
+
+            <!-- 【多人連線設定面板】 -->
+            <div id="panel-multi" class="hidden space-y-4">
+                <div class="bg-slate-950 rounded-2xl p-3 border border-slate-800 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <input id="player-name-input" type="text" maxlength="10" placeholder="輸入你的員工暱稱" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold text-white flex-1 min-w-[140px]">
+                        <button onclick="createMultiRoom()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm px-3.5 py-1.5 rounded-xl transition">
+                            ➕ 建立新班次房間
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <input id="room-code-input" type="text" maxlength="4" placeholder="輸入 4 碼房號" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-mono-num uppercase font-bold text-amber-300 w-36">
+                        <button onclick="joinMultiRoom()" class="bg-sky-600 hover:bg-sky-500 text-white font-black text-xs sm:text-sm px-3.5 py-1.5 rounded-xl transition">
+                            🚪 加入房間
+                        </button>
+                        <span id="multi-room-status" class="text-xs text-slate-400 font-semibold">尚未連線房間</span>
+                    </div>
+                </div>
+
+                <!-- 多人房間站點認領區 -->
+                <div id="multi-room-lobby" class="hidden bg-slate-950 rounded-2xl p-3 border border-amber-500/40 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <span class="text-xs text-slate-400">班次房號：</span>
+                            <span id="active-room-code" class="font-mono-num text-lg font-black text-yellow-400">----</span>
+                        </div>
+                        <span class="text-[11px] text-slate-400">點擊認領你想負責的內場或外場站點</span>
+                    </div>
+
+                    <div id="multi-stations-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+
+                    <button id="btn-start-multi" onclick="hostStartMultiGame()" class="w-full py-3 bg-yellow-400 hover:bg-yellow-300 text-red-900 font-black text-base rounded-xl shadow transition">
+                        🚀 全員就位！房主啟動班次
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 結算 Modal -->
+    <div id="gameover-modal" class="hidden fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-slate-900 border-2 border-yellow-400 rounded-3xl max-w-md w-full p-6 text-center shadow-2xl">
+            <div class="text-4xl mb-2">🏆</div>
+            <h2 class="text-2xl font-black text-white">尖峰班次結束！</h2>
+            <p id="rank-title" class="text-amber-400 font-black text-lg mt-1">黃金拱門值班經理</p>
+
+            <div class="bg-slate-950 rounded-2xl p-4 my-4 border border-slate-800 space-y-2 text-sm">
+                <div class="flex justify-between">
+                    <span class="text-slate-400">總營業額：</span>
+                    <span id="final-score" class="font-mono-num font-black text-emerald-400 text-lg">$0</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-400">完美出餐數：</span>
+                    <span id="final-orders" class="font-mono-num font-bold text-white">0 筆</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-400">超時 / 失誤單數：</span>
+                    <span id="final-failed" class="font-mono-num font-bold text-rose-400">0 筆</span>
+                </div>
+            </div>
+
+            <button onclick="returnToLobby()" class="w-full py-3.5 bg-yellow-400 hover:bg-yellow-300 active:scale-95 text-red-900 font-black text-lg rounded-2xl shadow-lg transition">
+                🔄 返回大廳重新排班
+            </button>
+        </div>
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- 遊戲邏輯與多人即時連線腳本 (Firebase Firestore 同步 + 單人 AI 支援)     -->
+    <!-- ====================================================================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ----------------------------------------------------------------------
+        // 1. Firebase 初始化 (提供多人連線即時房間同步，若無環境設定則自動降級單機)
+        // ----------------------------------------------------------------------
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'mcd-mfy-sim';
+
+        async function initFirebase() {
+            try {
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    const app = initializeApp(firebaseConfig);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                        currentUser = cred.user;
+                    } else {
+                        const cred = await signInAnonymously(auth);
+                        currentUser = cred.user;
+                    }
+                }
+            } catch (err) {
+                console.warn("Firebase 初始化略過，僅啟用單機模式:", err);
+            }
+        }
+        initFirebase();
+
+        // ----------------------------------------------------------------------
+        // 2. Web Audio API 擬真廚房音效引擎
+        // ----------------------------------------------------------------------
+        const SoundFX = {
+            ctx: null,
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+            },
+            playBeep(freq = 1800, duration = 0.08, count = 1, gap = 0.08) {
+                this.init();
+                for (let i = 0; i < count; i++) {
+                    const start = this.ctx.currentTime + i * (duration + gap);
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(freq, start);
+                    gain.gain.setValueAtTime(0.08, start);
+                    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(start);
+                    osc.stop(start + duration);
+                }
+            },
+            playFryerAlarm() { this.playBeep(2400, 0.07, 4, 0.06); },
+            playDutyAlert() { this.playBeep(1950, 0.06, 2, 0.05); },
+            playNewOrder() { this.playBeep(880, 0.09, 2, 0.07); },
+            playSuccess() {
+                this.init();
+                [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+                    const t = this.ctx.currentTime + idx * 0.06;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, t);
+                    gain.gain.setValueAtTime(0.11, t);
+                    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(t);
+                    osc.stop(t + 0.14);
+                });
+            },
+            playError() {
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(160, this.ctx.currentTime);
+                osc.frequency.linearRampToValueAtTime(110, this.ctx.currentTime + 0.25);
+                gain.gain.setValueAtTime(0.14, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.25);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.25);
+            },
+            playPop() {
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(520, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(840, this.ctx.currentTime + 0.06);
+                gain.gain.setValueAtTime(0.1, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.06);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.06);
+            }
+        };
+
+        // ----------------------------------------------------------------------
+        // 3. 站點定義與食譜常數 (含大/中/小薯規格)
+        // ----------------------------------------------------------------------
+        const STATIONS_META = {
+            k_grill: { id: 'k_grill', area: 'kitchen', name: 'K1 煎炸與 UHC 備料站', desc: '貝殼煎爐壓煎、灑鹽胡椒、UHC 保溫櫃管理' },
+            k_prep:  { id: 'k_prep',  area: 'kitchen', name: 'K2 烤麵包與 MFY 組裝線', desc: '垂直烤麵包機、倒裝法醬料與客製化配料打包' },
+            k_fry:   { id: 'k_fry',   area: 'kitchen', name: 'K3 炸物與薯條站', desc: '30秒 Duty 搖籃、灑鹽分流並鏟裝大/中/小薯上架' },
+            f_pos:   { id: 'f_pos',   area: 'front',   name: 'F1 櫃檯點餐站 (POS)', desc: '輸入顧客主餐、配餐與玉米濃湯/飲品送單至 KDS' },
+            f_drink: { id: 'f_drink', area: 'front',   name: 'F2 飲料與 McCafé 站', desc: '自動製冰加冰塊、可樂/雪碧/濃湯與 Oreo 冰炫風' },
+            f_exp:   { id: 'f_exp',   area: 'front',   name: 'F3 HLZ 集餐與出餐打包站', desc: 'HLZ 滑道取主餐、拿取薯條與飲品並 BUMP 出餐' }
+        };
+
+        const FRIES_SIZE_NAMES = { S: '小薯', M: '中薯', L: '大薯' };
+        const FRIES_SIZE_COST = { S: 1, M: 2, L: 3 };
+        const FRIES_SIZE_PRICE = { S: 28, M: 38, L: 48 };
+
+        const BURGER_RECIPES = {
+            bigmac: {
+                id: 'bigmac',
+                name: '大麥克',
+                icon: '🍔',
+                price: 75,
+                baseLayers: ['bun', 'mac_sauce', 'lettuce', 'pickle', 'cheese', 'beef']
+            },
+            cheeseburger: {
+                id: 'cheeseburger',
+                name: '吉事漢堡',
+                icon: '🧀',
+                price: 50,
+                baseLayers: ['bun', 'ketchup_mustard', 'pickle', 'cheese', 'beef']
+            },
+            mcchicken: {
+                id: 'mcchicken',
+                name: '麥香雞',
+                icon: '🍗',
+                price: 55,
+                baseLayers: ['bun', 'mayo', 'lettuce', 'chicken']
+            }
+        };
+
+        const INGREDIENT_LABELS = {
+            bun: '🍞 烤麵包',
+            mac_sauce: '🔫 大麥克醬',
+            ketchup_mustard: '🔫 番茄黃芥',
+            mayo: '🔫 美乃滋',
+            lettuce: '🥬 生菜',
+            pickle: '🥒 酸黃瓜',
+            cheese: '🧀 吉事片',
+            beef: '🥩 牛肉排',
+            chicken: '🍗 麥香雞排'
+        };
+
+        // ----------------------------------------------------------------------
+        // 4. 大廳狀態與遊戲核心狀態
+        // ----------------------------------------------------------------------
+        let lobbyState = {
+            mode: 'single',          // 'single' | 'multi'
+            singleRole: 'kitchen',   // 'kitchen' | 'front'
+            selectedStations: ['k_grill', 'k_prep'],
+            roomCode: null,
+            playerId: 'p_' + Math.random().toString(36).substring(2, 8),
+            playerName: '新進夥伴',
+            isHost: false,
+            unsubRoom: null
+        };
+
+        let state = createInitialGameState();
+        let mainLoopInterval = null;
+        let orderSpawnInterval = null;
+
+        function createInitialGameState() {
+            return {
+                isPlaying: false,
+                mode: 'single',
+                myStations: [],
+                roomData: null,
+                timeLeft: 120,
+                score: 0,
+                combo: 1,
+                maxCombo: 1,
+                ordersCompleted: 0,
+                ordersFailed: 0,
+                orderSeq: 101,
+                orders: [],
+                posQueue: [],
+                posDraft: { burger: null, burgerCustom: 'none', fries: null, drink: null },
+                grill: [
+                    { status: 'idle', progress: 0, type: 'beef', seasoned: false },
+                    { status: 'idle', progress: 0, type: 'chicken', seasoned: false }
+                ],
+                uhcSlots: [
+                    { type: 'beef', life: 45 },
+                    { type: 'chicken', life: 45 }
+                ],
+                toaster: { isToasting: false, progress: 0 },
+                toastedBuns: 3,
+                prep: { targetId: null, layers: [] },
+                fryers: [
+                    { status: 'idle', progress: 0, dutyDone: false },
+                    { status: 'idle', progress: 0, dutyDone: false }
+                ],
+                friesNoSaltBulk: 3,
+                friesSaltedBulk: 6,
+                friesShelfSalted: [], // 正常鹽薯條架 (最多 8大 + 8中 + 4小)
+                friesShelfNoSalt: [], // 去鹽薯條專屬排 (最多 6份)
+                hlzChute: [],
+                beverageShelf: [], // F2 做好放到架上的飲品與冰炫風
+                drinks: {
+                    cola: { busy: false, progress: 0, noIce: false },
+                    sprite: { busy: false, progress: 0, noIce: false }
+                },
+                mcflurryBroken: false,
+                tray: { burger: null, fries: null, drink: null }
+            };
+        }
+
+        // ----------------------------------------------------------------------
+        // 5. 大廳 UI 控制函式 (單人分工 / 多人連線)
+        // ----------------------------------------------------------------------
+        window.switchLobbyMode = function(mode) {
+            lobbyState.mode = mode;
+            const tabSingle = document.getElementById('tab-single');
+            const tabMulti = document.getElementById('tab-multi');
+            const panelSingle = document.getElementById('panel-single');
+            const panelMulti = document.getElementById('panel-multi');
+
+            if (mode === 'single') {
+                tabSingle.className = 'py-2 rounded-xl font-black text-xs sm:text-sm bg-yellow-400 text-red-900 shadow transition';
+                tabMulti.className = 'py-2 rounded-xl font-black text-xs sm:text-sm text-slate-400 hover:text-white transition';
+                panelSingle.classList.remove('hidden');
+                panelMulti.classList.add('hidden');
+            } else {
+                tabMulti.className = 'py-2 rounded-xl font-black text-xs sm:text-sm bg-yellow-400 text-red-900 shadow transition';
+                tabSingle.className = 'py-2 rounded-xl font-black text-xs sm:text-sm text-slate-400 hover:text-white transition';
+                panelMulti.classList.remove('hidden');
+                panelSingle.classList.add('hidden');
+            }
+        };
+
+        window.selectSingleRole = function(role) {
+            lobbyState.singleRole = role;
+            const btnKitchen = document.getElementById('role-btn-kitchen');
+            const btnFront = document.getElementById('role-btn-front');
+
+            if (role === 'kitchen') {
+                btnKitchen.className = 'p-3 rounded-2xl border-2 border-amber-400 bg-amber-950/40 text-left transition';
+                btnFront.className = 'p-3 rounded-2xl border-2 border-slate-700 bg-slate-950/60 text-left transition';
+                lobbyState.selectedStations = ['k_grill', 'k_prep'];
+            } else {
+                btnFront.className = 'p-3 rounded-2xl border-2 border-sky-400 bg-sky-950/40 text-left transition';
+                btnKitchen.className = 'p-3 rounded-2xl border-2 border-slate-700 bg-slate-950/60 text-left transition';
+                lobbyState.selectedStations = ['f_pos', 'f_exp'];
+            }
+            renderSingleStationOptions();
+        };
+
+        window.toggleSingleStation = function(stationId) {
+            const idx = lobbyState.selectedStations.indexOf(stationId);
+            if (idx !== -1) {
+                if (lobbyState.selectedStations.length <= 1) {
+                    showFloatingText('至少需選擇 1 個工作站！', window.innerWidth / 2, window.innerHeight / 2, '#f87171');
+                    return;
+                }
+                lobbyState.selectedStations.splice(idx, 1);
+            } else {
+                if (lobbyState.selectedStations.length >= 2) {
+                    showFloatingText('單人模式最多只能同時負責 2 個站點！', window.innerWidth / 2, window.innerHeight / 2, '#fbbf24');
+                    return;
+                }
+                lobbyState.selectedStations.push(stationId);
+            }
+            SoundFX.playPop();
+            renderSingleStationOptions();
+        };
+
+        function renderSingleStationOptions() {
+            const container = document.getElementById('single-stations-list');
+            const areaStations = Object.values(STATIONS_META).filter(s => s.area === lobbyState.singleRole);
+            document.getElementById('single-selected-count').textContent = `已選 ${lobbyState.selectedStations.length} / 2 站`;
+
+            container.innerHTML = areaStations.map(st => {
+                const isSelected = lobbyState.selectedStations.includes(st.id);
+                return `
+                    <div onclick="toggleSingleStation('${st.id}')" class="cursor-pointer p-3 rounded-2xl border-2 transition ${isSelected ? 'border-emerald-400 bg-emerald-950/40' : 'border-slate-700 bg-slate-950 hover:border-slate-500'}">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="font-black text-xs text-white">${st.name}</span>
+                            <span class="text-xs font-black ${isSelected ? 'text-emerald-400' : 'text-slate-600'}">${isSelected ? '✅ 已選' : '⬜'}</span>
+                        </div>
+                        <p class="text-[11px] text-slate-400 leading-snug">${st.desc}</p>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        window.startSingleGame = function() {
+            SoundFX.init();
+            SoundFX.playNewOrder();
+            state = createInitialGameState();
+            state.mode = 'single';
+            state.myStations = [...lobbyState.selectedStations];
+            state.isPlaying = true;
+
+            document.getElementById('lobby-modal').classList.add('hidden');
+            document.getElementById('gameover-modal').classList.add('hidden');
+            document.getElementById('kds-section').classList.remove('hidden');
+            document.getElementById('game-workspace').classList.remove('hidden');
+            document.getElementById('btn-back-lobby').classList.remove('hidden');
+
+            const roleLabel = lobbyState.singleRole === 'kitchen' ? '單人廚房內場' : '單人外場櫃檯';
+            document.getElementById('header-mode-badge').textContent = `${roleLabel} (${state.myStations.length}站)`;
+            document.getElementById('active-stations-summary').textContent =
+                '我的站點：' + state.myStations.map(id => STATIONS_META[id].name.split(' ')[0]).join(' + ') + '（其餘 AI 支援）';
+
+            applyVisibleStations();
+            spawnInitialShiftOrders();
+            startLoops();
+            renderAll();
+        };
+
+        // ----------------------------------------------------------------------
+        // 6. 多人即時連線系統 (建立房間 / 加入房間 / 站點認領)
+        // ----------------------------------------------------------------------
+        window.createMultiRoom = async function() {
+            if (!db) {
+                document.getElementById('multi-room-status').textContent = '⚠️ 目前環境未啟用雲端連線，請使用單人分工模式';
+                return;
+            }
+            const nameInput = document.getElementById('player-name-input').value.trim();
+            if (nameInput) lobbyState.playerName = nameInput;
+
+            const code = Math.random().toString(36).substring(2, 6).toUpperCase();
+            lobbyState.roomCode = code;
+            lobbyState.isHost = true;
+
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+            const initRoom = {
+                roomCode: code,
+                status: 'lobby',
+                hostId: lobbyState.playerId,
+                claims: {
+                    k_grill: null, k_prep: null, k_fry: null,
+                    f_pos: null, f_drink: null, f_exp: null
+                },
+                sharedState: null
+            };
+            await setDoc(roomRef, initRoom);
+            subscribeRoom(code);
+        };
+
+        window.joinMultiRoom = async function() {
+            if (!db) {
+                document.getElementById('multi-room-status').textContent = '⚠️ 目前環境未啟用雲端連線';
+                return;
+            }
+            const code = document.getElementById('room-code-input').value.trim().toUpperCase();
+            if (code.length !== 4) {
+                document.getElementById('multi-room-status').textContent = '❌ 請輸入 4 碼房號';
+                return;
+            }
+            const nameInput = document.getElementById('player-name-input').value.trim();
+            if (nameInput) lobbyState.playerName = nameInput;
+
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+            const snap = await getDoc(roomRef);
+            if (!snap.exists()) {
+                document.getElementById('multi-room-status').textContent = '❌ 找不到此房號';
+                return;
+            }
+            lobbyState.roomCode = code;
+            lobbyState.isHost = (snap.data().hostId === lobbyState.playerId);
+            subscribeRoom(code);
+        };
+
+        function subscribeRoom(code) {
+            if (lobbyState.unsubRoom) lobbyState.unsubRoom();
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+            document.getElementById('multi-room-lobby').classList.remove('hidden');
+            document.getElementById('active-room-code').textContent = code;
+            document.getElementById('multi-room-status').textContent = `✅ 已連線至房間 ${code}`;
+
+            lobbyState.unsubRoom = onSnapshot(roomRef, (docSnap) => {
+                if (!docSnap.exists()) return;
+                const data = docSnap.data();
+                state.roomData = data;
+
+                if (data.status === 'lobby') {
+                    renderMultiLobbyStations(data);
+                } else if (data.status === 'playing') {
+                    if (!state.isPlaying) {
+                        enterMultiGameplay(data);
+                    } else if (data.sharedState) {
+                        applyRemoteSharedState(data.sharedState);
+                    }
+                }
+            });
+        }
+
+        window.toggleClaimMultiStation = async function(stationId) {
+            if (!db || !lobbyState.roomCode || !state.roomData) return;
+            const claims = { ...state.roomData.claims };
+            const currentOwner = claims[stationId];
+
+            if (currentOwner && currentOwner.id === lobbyState.playerId) {
+                claims[stationId] = null;
+            } else if (!currentOwner) {
+                const myCount = Object.values(claims).filter(c => c && c.id === lobbyState.playerId).length;
+                if (myCount >= 2) {
+                    showFloatingText('每人最多認領 2 個站點！', window.innerWidth / 2, window.innerHeight / 2, '#fbbf24');
+                    return;
+                }
+                claims[stationId] = { id: lobbyState.playerId, name: lobbyState.playerName };
+            }
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', lobbyState.roomCode);
+            await updateDoc(roomRef, { claims });
+        };
+
+        function renderMultiLobbyStations(data) {
+            const grid = document.getElementById('multi-stations-grid');
+            grid.innerHTML = Object.values(STATIONS_META).map(st => {
+                const owner = data.claims[st.id];
+                const isMine = owner && owner.id === lobbyState.playerId;
+                const areaBadge = st.area === 'kitchen'
+                    ? '<span class="text-[10px] bg-amber-900 text-amber-200 px-1.5 py-0.5 rounded">內場</span>'
+                    : '<span class="text-[10px] bg-sky-900 text-sky-200 px-1.5 py-0.5 rounded">外場</span>';
+
+                return `
+                    <div onclick="toggleClaimMultiStation('${st.id}')" class="cursor-pointer p-2.5 rounded-xl border transition ${isMine ? 'border-emerald-400 bg-emerald-950/40' : owner ? 'border-slate-700 bg-slate-900 opacity-75' : 'border-slate-700 bg-slate-900 hover:border-amber-400'}">
+                        <div class="flex items-center justify-between">
+                            <span class="font-black text-xs text-white">${st.name}</span>
+                            ${areaBadge}
+                        </div>
+                        <div class="text-[11px] mt-1 font-bold ${isMine ? 'text-emerald-400' : owner ? 'text-amber-300' : 'text-slate-500'}">
+                            ${isMine ? '✅ 你已認領 (點擊取消)' : owner ? `👤 由 ${owner.name} 負責` : '⬜ 點擊認領此站'}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            const startBtn = document.getElementById('btn-start-multi');
+            if (lobbyState.isHost) {
+                startBtn.classList.remove('hidden');
+            } else {
+                startBtn.classList.add('hidden');
+            }
+        }
+
+        window.hostStartMultiGame = async function() {
+            if (!db || !lobbyState.roomCode || !lobbyState.isHost) return;
+            const freshState = createInitialGameState();
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', lobbyState.roomCode);
+            await updateDoc(roomRef, {
+                status: 'playing',
+                sharedState: {
+                    timeLeft: freshState.timeLeft,
+                    score: 0,
+                    combo: 1,
+                    maxCombo: 1,
+                    ordersCompleted: 0,
+                    ordersFailed: 0,
+                    orderSeq: 101,
+                    orders: [],
+                    posQueue: [],
+                    uhcSlots: freshState.uhcSlots,
+                    friesNoSaltBulk: 3,
+                    friesSaltedBulk: 6,
+                    friesShelfSalted: [],
+                    friesShelfNoSalt: [],
+                    hlzChute: [],
+                    beverageShelf: []
+                }
+            });
+        };
+
+        function enterMultiGameplay(roomData) {
+            SoundFX.init();
+            SoundFX.playNewOrder();
+            state = createInitialGameState();
+            state.mode = 'multi';
+            state.roomData = roomData;
+            state.isPlaying = true;
+
+            const mine = Object.entries(roomData.claims)
+                .filter(([_, owner]) => owner && owner.id === lobbyState.playerId)
+                .map(([stId]) => stId);
+            state.myStations = mine.length > 0 ? mine : ['f_exp'];
+
+            document.getElementById('lobby-modal').classList.add('hidden');
+            document.getElementById('kds-section').classList.remove('hidden');
+            document.getElementById('game-workspace').classList.remove('hidden');
+            document.getElementById('btn-back-lobby').classList.remove('hidden');
+            document.getElementById('header-mode-badge').textContent = `多人連線房 #${lobbyState.roomCode}`;
+            document.getElementById('active-stations-summary').textContent =
+                '我的站點：' + state.myStations.map(id => STATIONS_META[id].name.split(' ')[0]).join(' + ');
+
+            applyVisibleStations();
+            if (lobbyState.isHost) {
+                spawnInitialShiftOrders();
+                pushSharedStateToFirebase();
+            }
+            startLoops();
+            renderAll();
+        }
+
+        async function pushSharedStateToFirebase() {
+            if (state.mode !== 'multi' || !db || !lobbyState.roomCode) return;
+            try {
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', lobbyState.roomCode);
+                await updateDoc(roomRef, {
+                    sharedState: {
+                        timeLeft: state.timeLeft,
+                        score: state.score,
+                        combo: state.combo,
+                        maxCombo: state.maxCombo,
+                        ordersCompleted: state.ordersCompleted,
+                        ordersFailed: state.ordersFailed,
+                        orderSeq: state.orderSeq,
+                        orders: state.orders,
+                        posQueue: state.posQueue,
+                        uhcSlots: state.uhcSlots,
+                        friesNoSaltBulk: state.friesNoSaltBulk,
+                        friesSaltedBulk: state.friesSaltedBulk,
+                        friesShelfSalted: state.friesShelfSalted,
+                        friesShelfNoSalt: state.friesShelfNoSalt,
+                        hlzChute: state.hlzChute,
+                        beverageShelf: state.beverageShelf
+                    }
+                });
+            } catch (e) {
+                // 忽略高頻寫入偶發衝突
+            }
+        }
+
+        function applyRemoteSharedState(shared) {
+            if (!shared) return;
+            state.timeLeft = shared.timeLeft;
+            state.score = shared.score;
+            state.combo = shared.combo;
+            state.maxCombo = shared.maxCombo;
+            state.ordersCompleted = shared.ordersCompleted;
+            state.ordersFailed = shared.ordersFailed;
+            state.orderSeq = shared.orderSeq;
+            state.orders = shared.orders || [];
+            state.posQueue = shared.posQueue || [];
+            state.uhcSlots = shared.uhcSlots || [];
+            state.friesNoSaltBulk = shared.friesNoSaltBulk ?? 0;
+            state.friesSaltedBulk = shared.friesSaltedBulk ?? 0;
+            state.friesShelfSalted = shared.friesShelfSalted || [];
+            state.friesShelfNoSalt = shared.friesShelfNoSalt || [];
+            state.hlzChute = shared.hlzChute || [];
+            state.beverageShelf = shared.beverageShelf || [];
+            renderAll();
+        }
+
+        window.returnToLobby = function() {
+            state.isPlaying = false;
+            clearInterval(mainLoopInterval);
+            clearInterval(orderSpawnInterval);
+            if (lobbyState.unsubRoom) {
+                lobbyState.unsubRoom();
+                lobbyState.unsubRoom = null;
+            }
+            document.getElementById('gameover-modal').classList.add('hidden');
+            document.getElementById('kds-section').classList.add('hidden');
+            document.getElementById('game-workspace').classList.add('hidden');
+            document.getElementById('btn-back-lobby').classList.add('hidden');
+            document.getElementById('lobby-modal').classList.remove('hidden');
+            document.getElementById('header-mode-badge').textContent = '準備大廳';
+        };
+
+        // ----------------------------------------------------------------------
+        // 7. 工作站顯示過濾與 AI 夥伴全站點自動化支援引擎
+        // ----------------------------------------------------------------------
+        function applyVisibleStations() {
+            const allCards = document.querySelectorAll('.station-card');
+            allCards.forEach(card => {
+                const stId = card.getAttribute('data-station');
+                if (state.myStations.includes(stId)) {
+                    card.classList.remove('hidden');
+                } else {
+                    card.classList.add('hidden');
+                }
+            });
+
+            const grid = document.getElementById('stations-grid');
+            if (grid) {
+                grid.className = state.myStations.length === 1
+                    ? 'grid grid-cols-1 max-w-2xl mx-auto w-full gap-3.5 items-start'
+                    : 'grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-start';
+            }
+        }
+
+        function updateAIStationLabel(stationId, message) {
+            const textEl = document.getElementById('ai-status-text');
+            if (textEl) textEl.textContent = message;
+        }
+
+        let aiTickCounter = 0;
+
+        function runAISupportPartners() {
+            aiTickCounter++;
+            if (state.mode === 'multi' && !lobbyState.isHost) return;
+
+            let activeClaimed = [...state.myStations];
+            if (state.mode === 'multi' && state.roomData && state.roomData.claims) {
+                activeClaimed = Object.entries(state.roomData.claims)
+                    .filter(([_, owner]) => owner !== null)
+                    .map(([stId]) => stId);
+            }
+
+            let changed = false;
+
+            // [AI 負責 K1 煎炸與 UHC 備料站]：自動補煎肉排並放入 UHC 保溫櫃，同時清理過期肉排
+            if (!activeClaimed.includes('k_grill')) {
+                for (let i = state.uhcSlots.length - 1; i >= 0; i--) {
+                    if (state.uhcSlots[i].life <= 0) {
+                        state.uhcSlots.splice(i, 1);
+                        changed = true;
+                    }
+                }
+                if (state.uhcSlots.length < 5 && aiTickCounter % 3 === 0) {
+                    const beefCount = state.uhcSlots.filter(u => u.type === 'beef').length;
+                    const chickenCount = state.uhcSlots.filter(u => u.type === 'chicken').length;
+                    const nextMeat = beefCount <= chickenCount ? 'beef' : 'chicken';
+                    state.uhcSlots.push({ type: nextMeat, life: 55 });
+                    updateAIStationLabel('k_grill', `🤖 AI 煎區已將【${nextMeat === 'beef' ? '牛肉排' : '麥香雞排'}】補入 UHC`);
+                    changed = true;
+                }
+            }
+
+            // [AI 負責 K2 烤麵包與 MFY 組裝線]：智慧跳單掃描所有 KDS 訂單，只要 UHC 有對應肉排就優先製作
+            if (!activeClaimed.includes('k_prep')) {
+                if (state.hlzChute.length < 5 && state.orders.length > 0 && aiTickCounter % 2 === 0) {
+                    const needOrder = state.orders.find(ord => {
+                        if (!ord.burger) return false;
+                        const inChute = state.hlzChute.some(b => b.id === ord.burger && b.custom === ord.burgerCustom);
+                        const inTray = state.tray.burger && state.tray.burger.id === ord.burger && state.tray.burger.custom === ord.burgerCustom;
+                        if (inChute || inTray) return false;
+                        const needMeat = ord.burger === 'mcchicken' ? 'chicken' : 'beef';
+                        return state.uhcSlots.some(u => u.type === needMeat && u.life > 0);
+                    });
+
+                    if (needOrder) {
+                        const needMeat = needOrder.burger === 'mcchicken' ? 'chicken' : 'beef';
+                        const meatIdx = state.uhcSlots.findIndex(u => u.type === needMeat && u.life > 0);
+                        if (meatIdx !== -1) {
+                            state.uhcSlots.splice(meatIdx, 1);
+                            const recipe = BURGER_RECIPES[needOrder.burger];
+                            state.hlzChute.push({
+                                id: needOrder.burger,
+                                name: recipe.name,
+                                icon: recipe.icon,
+                                custom: needOrder.burgerCustom
+                            });
+                            const cTxt = needOrder.burgerCustom === 'no_pickle' ? '(去酸黃瓜)' : needOrder.burgerCustom === 'extra_sauce' ? '(多醬)' : '';
+                            updateAIStationLabel('k_prep', `🤖 AI 跳單優先打包【${recipe.name}${cTxt}】送入 HLZ 滑道！`);
+                            changed = true;
+                        }
+                    }
+                }
+            }
+
+            // [AI 負責 K3 炸物與薯條站]：維持保溫槽庫存，並智慧跳單鏟裝大/中/小薯或去鹽薯條上架
+            if (!activeClaimed.includes('k_fry')) {
+                if (state.friesNoSaltBulk < 3 && aiTickCounter % 3 === 0) {
+                    state.friesNoSaltBulk += 3;
+                    updateAIStationLabel('k_fry', '🤖 AI 已炸好新薯條放入【未灑鹽槽】');
+                    changed = true;
+                } else if (state.friesSaltedBulk < 5 && aiTickCounter % 3 === 1) {
+                    state.friesSaltedBulk += 3;
+                    updateAIStationLabel('k_fry', '🤖 AI 已將薯條灑鹽補入【已灑鹽槽】');
+                    changed = true;
+                } else if (state.orders.length > 0) {
+                    const needFriesOrd = state.orders.find(ord => {
+                        if (!ord.fries) return false;
+                        const sz = ord.fries.size;
+                        const ns = ord.fries.noSalt;
+                        const cost = FRIES_SIZE_COST[sz];
+                        if (ns) {
+                            const inShelf = state.friesShelfNoSalt.some(f => f.size === sz);
+                            const inTray = state.tray.fries && state.tray.fries.size === sz && state.tray.fries.noSalt;
+                            return !inShelf && !inTray && state.friesShelfNoSalt.length < 6 && state.friesNoSaltBulk >= cost;
+                        } else {
+                            const inShelf = state.friesShelfSalted.some(f => f.size === sz);
+                            const inTray = state.tray.fries && state.tray.fries.size === sz && !state.tray.fries.noSalt;
+                            const maxCap = sz === 'S' ? 4 : 8;
+                            const curCap = state.friesShelfSalted.filter(f => f.size === sz).length;
+                            return !inShelf && !inTray && curCap < maxCap && state.friesSaltedBulk >= cost;
+                        }
+                    });
+                    if (needFriesOrd) {
+                        const sz = needFriesOrd.fries.size;
+                        const ns = needFriesOrd.fries.noSalt;
+                        const cost = FRIES_SIZE_COST[sz];
+                        if (ns) {
+                            state.friesNoSaltBulk -= cost;
+                            state.friesShelfNoSalt.push({ size: sz, noSalt: true });
+                            updateAIStationLabel('k_fry', `🤖 AI 已跳單鏟裝【去鹽${FRIES_SIZE_NAMES[sz]}】至專屬排`);
+                            changed = true;
+                        } else {
+                            state.friesSaltedBulk -= cost;
+                            state.friesShelfSalted.push({ size: sz, noSalt: false });
+                            updateAIStationLabel('k_fry', `🤖 AI 已跳單鏟裝【${FRIES_SIZE_NAMES[sz]}】上架`);
+                            changed = true;
+                        }
+                    }
+                }
+            }
+
+            // [AI 負責 F1 櫃檯點餐站]：自動接待排隊顧客並送單至 KDS
+            if (!activeClaimed.includes('f_pos')) {
+                if (state.posQueue.length > 0 && state.orders.length < 6 && aiTickCounter % 2 === 0) {
+                    const cust = state.posQueue.shift();
+                    pushOrderToKDS(cust);
+                    updateAIStationLabel('f_pos', `🤖 AI 櫃檯已將 #${state.orderSeq - 1} 號點餐輸入 KDS`);
+                    changed = true;
+                }
+            }
+
+            // [AI 負責 F2 飲料與 McCafé 站]：依 KDS 訂單需求自動裝杯/裝濃湯/製作冰炫風上架
+            if (!activeClaimed.includes('f_drink')) {
+                if (state.beverageShelf.length < 5 && state.orders.length > 0) {
+                    const needDrinkOrd = state.orders.find(ord => {
+                        if (!ord.drink) return false;
+                        const inShelf = state.beverageShelf.some(b => b.id === ord.drink.id && b.noIce === ord.drink.noIce);
+                        const inTray = state.tray.drink && state.tray.drink.id === ord.drink.id && state.tray.drink.noIce === ord.drink.noIce;
+                        return !inShelf && !inTray;
+                    });
+                    if (needDrinkOrd) {
+                        const dNames = { cola: '可樂', sprite: '雪碧', soup: '玉米濃湯', mcflurry: 'Oreo冰炫風' };
+                        state.beverageShelf.push({
+                            id: needDrinkOrd.drink.id,
+                            noIce: needDrinkOrd.drink.noIce
+                        });
+                        const iceTxt = needDrinkOrd.drink.noIce ? '(去冰)' : '';
+                        updateAIStationLabel('f_drink', `🤖 AI 飲料站已備好【${dNames[needDrinkOrd.drink.id]}${iceTxt}】上架`);
+                        changed = true;
+                    }
+                }
+            }
+
+            // [AI 負責 F3 HLZ 集餐與出餐打包站]：智慧跳單找尋全套食材齊全的訂單優先集餐並 BUMP 出餐
+            if (!activeClaimed.includes('f_exp')) {
+                if (state.orders.length > 0) {
+                    const readyOrdIdx = state.orders.findIndex(ord => {
+                        const hasBurger = !ord.burger ||
+                            (state.tray.burger && state.tray.burger.id === ord.burger && state.tray.burger.custom === ord.burgerCustom) ||
+                            state.hlzChute.some(b => b.id === ord.burger && b.custom === ord.burgerCustom);
+                        const hasFries = !ord.fries ||
+                            (state.tray.fries && state.tray.fries.size === ord.fries.size && state.tray.fries.noSalt === ord.fries.noSalt) ||
+                            (ord.fries.noSalt
+                                ? state.friesShelfNoSalt.some(f => f.size === ord.fries.size)
+                                : state.friesShelfSalted.some(f => f.size === ord.fries.size));
+                        const hasDrink = !ord.drink ||
+                            (state.tray.drink && state.tray.drink.id === ord.drink.id && state.tray.drink.noIce === ord.drink.noIce) ||
+                            state.beverageShelf.some(b => b.id === ord.drink.id && b.noIce === ord.drink.noIce);
+                        return hasBurger && hasFries && hasDrink;
+                    });
+
+                    const targetIdx = readyOrdIdx !== -1 ? readyOrdIdx : state.orders.findIndex(ord => {
+                        const canPickBurger = ord.burger && !state.tray.burger && state.hlzChute.some(b => b.id === ord.burger && b.custom === ord.burgerCustom);
+                        const canPickFries = ord.fries && !state.tray.fries && (ord.fries.noSalt
+                            ? state.friesShelfNoSalt.some(f => f.size === ord.fries.size)
+                            : state.friesShelfSalted.some(f => f.size === ord.fries.size));
+                        const canPickDrink = ord.drink && !state.tray.drink && state.beverageShelf.some(b => b.id === ord.drink.id && b.noIce === ord.drink.noIce);
+                        return canPickBurger || canPickFries || canPickDrink;
+                    });
+
+                    if (targetIdx !== -1) {
+                        const targetOrd = state.orders[targetIdx];
+
+                        if (state.tray.burger && (!targetOrd.burger || state.tray.burger.id !== targetOrd.burger || state.tray.burger.custom !== targetOrd.burgerCustom)) {
+                            state.hlzChute.push(state.tray.burger);
+                            state.tray.burger = null;
+                        }
+                        if (state.tray.fries && (!targetOrd.fries || state.tray.fries.size !== targetOrd.fries.size || state.tray.fries.noSalt !== targetOrd.fries.noSalt)) {
+                            if (state.tray.fries.noSalt) state.friesShelfNoSalt.push(state.tray.fries);
+                            else state.friesShelfSalted.push(state.tray.fries);
+                            state.tray.fries = null;
+                        }
+                        if (state.tray.drink && (!targetOrd.drink || state.tray.drink.id !== targetOrd.drink.id || state.tray.drink.noIce !== targetOrd.drink.noIce)) {
+                            state.beverageShelf.push(state.tray.drink);
+                            state.tray.drink = null;
+                        }
+
+                        if (targetOrd.burger && !state.tray.burger) {
+                            const chuteIdx = state.hlzChute.findIndex(b => b.id === targetOrd.burger && b.custom === targetOrd.burgerCustom);
+                            if (chuteIdx !== -1) {
+                                state.tray.burger = state.hlzChute.splice(chuteIdx, 1)[0];
+                                updateAIStationLabel('f_exp', `🤖 AI 出餐員跳單拿取 #${targetOrd.id}【${state.tray.burger.name}】`);
+                                changed = true;
+                            }
+                        } else if (targetOrd.fries && !state.tray.fries) {
+                            if (targetOrd.fries.noSalt) {
+                                const nsIdx = state.friesShelfNoSalt.findIndex(f => f.size === targetOrd.fries.size);
+                                if (nsIdx !== -1) {
+                                    state.tray.fries = state.friesShelfNoSalt.splice(nsIdx, 1)[0];
+                                    updateAIStationLabel('f_exp', `🤖 AI 從去鹽專屬排拿取【去鹽${FRIES_SIZE_NAMES[targetOrd.fries.size]}】`);
+                                    changed = true;
+                                }
+                            } else {
+                                const sIdx = state.friesShelfSalted.findIndex(f => f.size === targetOrd.fries.size);
+                                if (sIdx !== -1) {
+                                    state.tray.fries = state.friesShelfSalted.splice(sIdx, 1)[0];
+                                    updateAIStationLabel('f_exp', `🤖 AI 拿取【${FRIES_SIZE_NAMES[targetOrd.fries.size]}】放入托盤`);
+                                    changed = true;
+                                }
+                            }
+                        } else if (targetOrd.drink && !state.tray.drink) {
+                            const bevIdx = state.beverageShelf.findIndex(b => b.id === targetOrd.drink.id && b.noIce === targetOrd.drink.noIce);
+                            if (bevIdx !== -1) {
+                                state.tray.drink = state.beverageShelf.splice(bevIdx, 1)[0];
+                                const dNames = { cola: '可樂', sprite: '雪碧', soup: '玉米濃湯', mcflurry: 'Oreo冰炫風' };
+                                updateAIStationLabel('f_exp', `🤖 AI 拿取【${dNames[state.tray.drink.id]}】放入托盤`);
+                                changed = true;
+                            }
+                        } else {
+                            const burgerOk = (!targetOrd.burger && !state.tray.burger) ||
+                                (targetOrd.burger && state.tray.burger && targetOrd.burger === state.tray.burger.id && targetOrd.burgerCustom === state.tray.burger.custom);
+                            const friesOk = (!targetOrd.fries && !state.tray.fries) ||
+                                (targetOrd.fries && state.tray.fries && targetOrd.fries.size === state.tray.fries.size && targetOrd.fries.noSalt === state.tray.fries.noSalt);
+                            const drinkOk = (!targetOrd.drink && !state.tray.drink) ||
+                                (targetOrd.drink && state.tray.drink && targetOrd.drink.id === state.tray.drink.id && targetOrd.drink.noIce === state.tray.drink.noIce);
+
+                            if (burgerOk && friesOk && drinkOk) {
+                                state.orders.splice(targetIdx, 1);
+                                state.tray = { burger: null, fries: null, drink: null };
+                                const earned = Math.round(targetOrd.price * (1 + (state.combo - 1) * 0.15));
+                                state.score += earned;
+                                state.ordersCompleted++;
+                                state.combo = Math.min(8, state.combo + 1);
+                                state.maxCombo = Math.max(state.maxCombo, state.combo);
+                                SoundFX.playSuccess();
+                                updateAIStationLabel('f_exp', `🎉 AI 跳單優先完成出餐 #${targetOrd.id} (+$${earned})！`);
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (changed && state.mode === 'multi' && lobbyState.isHost) {
+                pushSharedStateToFirebase();
+            }
+        }
+
+        // ----------------------------------------------------------------------
+        // 8. 遊戲迴圈與顧客/KDS 訂單生成
+        // ----------------------------------------------------------------------
+        function startLoops() {
+            clearInterval(mainLoopInterval);
+            clearInterval(orderSpawnInterval);
+
+            mainLoopInterval = setInterval(() => {
+                if (!state.isPlaying) return;
+
+                if (state.mode === 'single' || lobbyState.isHost) {
+                    state.timeLeft--;
+                    if (state.timeLeft <= 0) {
+                        endGame();
+                        return;
+                    }
+                }
+
+                // 貝殼煎爐進度
+                state.grill.forEach((slot, idx) => {
+                    if (slot.status === 'cooking') {
+                        slot.progress += 14;
+                        if (slot.progress >= 100) {
+                            slot.status = 'ready';
+                            SoundFX.playBeep(1400, 0.08, 2, 0.06);
+                        }
+                    } else if (slot.status === 'ready') {
+                        slot.progress += 6;
+                        if (slot.progress >= 165) {
+                            slot.status = 'burned';
+                            SoundFX.playError();
+                        }
+                    }
+                });
+
+                // UHC 保溫櫃倒數
+                state.uhcSlots.forEach(item => {
+                    if (item.life > 0) item.life--;
+                });
+
+                // 垂直烤麵包機
+                if (state.toaster.isToasting) {
+                    state.toaster.progress += 25;
+                    if (state.toaster.progress >= 100) {
+                        state.toaster.isToasting = false;
+                        state.toaster.progress = 0;
+                        state.toastedBuns += 2;
+                        SoundFX.playPop();
+                    }
+                }
+
+                // 薯條油炸站 (含 30 秒 Duty 搖籃機制)
+                state.fryers.forEach(fry => {
+                    if (fry.status === 'frying') {
+                        fry.progress += 11;
+                        if (fry.progress >= 45 && !fry.dutyDone) {
+                            fry.status = 'duty';
+                            SoundFX.playDutyAlert();
+                        } else if (fry.progress >= 100) {
+                            fry.status = 'done';
+                            SoundFX.playFryerAlarm();
+                        }
+                    } else if (fry.status === 'duty') {
+                        fry.progress += 7;
+                        if (fry.progress >= 100) {
+                            fry.status = 'done';
+                            SoundFX.playFryerAlarm();
+                        }
+                    }
+                });
+
+                // 飲料機自動注滿 -> 放入 F2 待出餐架
+                ['cola', 'sprite'].forEach(dId => {
+                    const d = state.drinks[dId];
+                    if (d.busy) {
+                        d.progress += 35;
+                        if (d.progress >= 100) {
+                            d.busy = false;
+                            d.progress = 0;
+                            if (state.beverageShelf.length < 5) {
+                                state.beverageShelf.push({ id: dId, noIce: d.noIce });
+                            }
+                            SoundFX.playPop();
+                            if (state.mode === 'multi') pushSharedStateToFirebase();
+                        }
+                    }
+                });
+
+                // KDS 訂單倒數
+                if (state.mode === 'single' || lobbyState.isHost) {
+                    for (let i = state.orders.length - 1; i >= 0; i--) {
+                        state.orders[i].timeLeft--;
+                        if (state.orders[i].timeLeft <= 0) {
+                            const expired = state.orders.splice(i, 1)[0];
+                            state.ordersFailed++;
+                            state.combo = 1;
+                            SoundFX.playError();
+                            showFloatingText(`#${expired.id} 超時客訴！`, window.innerWidth / 2, 120, '#ef4444');
+                        }
+                    }
+                }
+
+                runAISupportPartners();
+
+                if (state.mode === 'multi' && lobbyState.isHost) {
+                    pushSharedStateToFirebase();
+                }
+
+                renderAll();
+            }, 1000);
+
+            orderSpawnInterval = setInterval(() => {
+                if (!state.isPlaying) return;
+                if (state.mode === 'multi' && !lobbyState.isHost) return;
+
+                if (state.posQueue.length < 4 && state.orders.length < 5) {
+                    enqueueCustomerToPOS();
+                    renderAll();
+                }
+            }, 6500);
+        }
+
+        function spawnInitialShiftOrders() {
+            enqueueCustomerToPOS();
+            enqueueCustomerToPOS();
+            const first = state.posQueue.shift();
+            if (first) pushOrderToKDS(first);
+        }
+
+        function enqueueCustomerToPOS() {
+            const channels = ['內用櫃檯', '得來速 DT', '歡樂送外送'];
+            const channel = channels[Math.floor(Math.random() * channels.length)];
+            const burgerKeys = Object.keys(BURGER_RECIPES);
+            const burger = burgerKeys[Math.floor(Math.random() * burgerKeys.length)];
+
+            const customPool = ['none', 'none', 'no_pickle', 'extra_sauce'];
+            let burgerCustom = customPool[Math.floor(Math.random() * customPool.length)];
+            if (burger === 'mcchicken' && burgerCustom === 'no_pickle') burgerCustom = 'none';
+
+            let fries = null;
+            if (Math.random() < 0.8) {
+                const noSalt = Math.random() < 0.25;
+                const sizes = ['S', 'M', 'L'];
+                const size = sizes[Math.floor(Math.random() * sizes.length)];
+                fries = { size, noSalt };
+            }
+
+            let drink = null;
+            if (Math.random() < 0.85) {
+                const r = Math.random();
+                if (r < 0.2) drink = { id: 'mcflurry', noIce: false };
+                else if (r < 0.48) drink = { id: 'soup', noIce: false };
+                else {
+                    const id = r < 0.74 ? 'cola' : 'sprite';
+                    const noIce = Math.random() < 0.3;
+                    drink = { id, noIce };
+                }
+            }
+
+            let price = BURGER_RECIPES[burger].price + (fries ? FRIES_SIZE_PRICE[fries.size] : 0) + (drink ? 35 : 0);
+            state.posQueue.push({ channel, burger, burgerCustom, fries, drink, price });
+        }
+
+        function pushOrderToKDS(orderData) {
+            const newOrder = {
+                id: state.orderSeq++,
+                ...orderData,
+                maxTime: 55,
+                timeLeft: 55
+            };
+            state.orders.push(newOrder);
+            SoundFX.playNewOrder();
+        }
+
+        // ----------------------------------------------------------------------
+        // 9. 各工作站互動函式 (K1 / K2 / K3 / F1 / F2 / F3)
+        // ----------------------------------------------------------------------
+        window.interactGrill = function(idx, e) {
+            if (!state.isPlaying) return;
+            const slot = state.grill[idx];
+            if (slot.status === 'idle') {
+                slot.status = 'cooking';
+                slot.progress = 0;
+                slot.seasoned = false;
+                SoundFX.playPop();
+            } else if (slot.status === 'ready') {
+                if (!slot.seasoned) {
+                    slot.seasoned = true;
+                    SoundFX.playPop();
+                    showFloatingText('🧂 已灑鹽胡椒！再點一次入 UHC', e.clientX, e.clientY, '#fde047');
+                } else {
+                    if (state.uhcSlots.length >= 6) {
+                        SoundFX.playError();
+                        showFloatingText('UHC 保溫櫃已滿！', e.clientX, e.clientY, '#f87171');
+                        return;
+                    }
+                    state.uhcSlots.push({ type: slot.type, life: 55 });
+                    slot.status = 'idle';
+                    slot.progress = 0;
+                    slot.seasoned = false;
+                    SoundFX.playPop();
+                    showFloatingText('已放入 UHC 保溫櫃！', e.clientX, e.clientY, '#34d399');
+                    if (state.mode === 'multi') pushSharedStateToFirebase();
+                }
+            } else if (slot.status === 'burned') {
+                slot.status = 'idle';
+                slot.progress = 0;
+                state.score = Math.max(0, state.score - 15);
+                SoundFX.playError();
+                showFloatingText('報廢燒焦肉餅 -$15', e.clientX, e.clientY, '#ef4444');
+            }
+            renderGrill();
+            renderUHC();
+            renderHUD();
+        };
+
+        window.discardExpiredUHC = function(idx, e) {
+            if (!state.isPlaying) return;
+            const item = state.uhcSlots[idx];
+            if (!item) return;
+            if (item.life <= 0) {
+                state.uhcSlots.splice(idx, 1);
+                SoundFX.playPop();
+                showFloatingText('🗑️ 已報廢過期肉排', e.clientX, e.clientY, '#94a3b8');
+                if (state.mode === 'multi') pushSharedStateToFirebase();
+                renderUHC();
+            } else {
+                showFloatingText(`尚有 ${item.life}s 賞味期，無需丟棄`, e.clientX, e.clientY, '#38bdf8');
+            }
+        };
+
+        window.toastBuns = function(e) {
+            if (!state.isPlaying || state.toaster.isToasting) return;
+            state.toaster.isToasting = true;
+            state.toaster.progress = 0;
+            SoundFX.playPop();
+            renderToaster();
+        };
+
+        window.selectWrapper = function(burgerId, e) {
+            if (!state.isPlaying) return;
+            state.prep.targetId = burgerId;
+            state.prep.layers = [];
+            SoundFX.playPop();
+            renderPrepStation();
+        };
+
+        window.addIngredient = function(ingId, e) {
+            if (!state.isPlaying) return;
+            if (!state.prep.targetId) {
+                SoundFX.playError();
+                showFloatingText('請先選擇包裝盒/紙！', e.clientX, e.clientY, '#fbbf24');
+                return;
+            }
+            if (ingId === 'bun') {
+                if (state.toastedBuns <= 0) {
+                    SoundFX.playError();
+                    showFloatingText('沒有已烤麵包！請先烘烤', e.clientX, e.clientY, '#f87171');
+                    return;
+                }
+                state.toastedBuns--;
+                renderToaster();
+            }
+            if (state.prep.layers.length >= 8) return;
+            state.prep.layers.push(ingId);
+            SoundFX.playPop();
+            renderPrepStation();
+        };
+
+        window.pullMeatFromUHC = function(meatType, e) {
+            if (!state.isPlaying) return;
+            if (!state.prep.targetId) {
+                SoundFX.playError();
+                showFloatingText('請先選擇包裝盒/紙！', e.clientX, e.clientY, '#fbbf24');
+                return;
+            }
+            const validIdx = state.uhcSlots.findIndex(u => u.type === meatType && u.life > 0);
+            if (validIdx === -1) {
+                SoundFX.playError();
+                showFloatingText(`UHC 無可用的${meatType === 'beef' ? '牛肉排' : '雞排'}！`, e.clientX, e.clientY, '#ef4444');
+                return;
+            }
+            state.uhcSlots.splice(validIdx, 1);
+            state.prep.layers.push(meatType);
+            SoundFX.playPop();
+            if (state.mode === 'multi') pushSharedStateToFirebase();
+            renderUHC();
+            renderPrepStation();
+        };
+
+        window.clearPrep = function(e) {
+            state.prep.targetId = null;
+            state.prep.layers = [];
+            SoundFX.playPop();
+            renderPrepStation();
+        };
+
+        window.finishBurgerToChute = function(e) {
+            if (!state.isPlaying || !state.prep.targetId) return;
+            if (state.hlzChute.length >= 5) {
+                SoundFX.playError();
+                showFloatingText('HLZ 保溫滑道已滿 (最多 5 個)！', e.clientX, e.clientY, '#ef4444');
+                return;
+            }
+
+            const recipe = BURGER_RECIPES[state.prep.targetId];
+            const layers = state.prep.layers;
+
+            const hasPickle = layers.includes('pickle');
+            const sauceKey = recipe.baseLayers.find(l => l.includes('sauce') || l.includes('mustard') || l === 'mayo');
+            const sauceCount = layers.filter(l => l === sauceKey).length;
+
+            let custom = 'none';
+            if (recipe.baseLayers.includes('pickle') && !hasPickle) {
+                custom = 'no_pickle';
+            } else if (sauceCount >= 2) {
+                custom = 'extra_sauce';
+            }
+
+            const expectedWithoutPickle = recipe.baseLayers.filter(l => l !== 'pickle');
+            const uniqueActual = [...new Set(layers)];
+            const requiredSet = custom === 'no_pickle' ? expectedWithoutPickle : recipe.baseLayers;
+            const isValid = requiredSet.every(req => uniqueActual.includes(req));
+
+            if (!isValid) {
+                SoundFX.playError();
+                showFloatingText('⚠️ 配方缺漏！請檢查麵包/醬料/配料/肉排', e.clientX, e.clientY, '#ef4444');
+                return;
+            }
+
+            state.hlzChute.push({
+                id: recipe.id,
+                name: recipe.name,
+                icon: recipe.icon,
+                custom
+            });
+
+            state.prep.targetId = null;
+            state.prep.layers = [];
+            SoundFX.playSuccess();
+            const customTag = custom === 'no_pickle' ? '(去酸黃瓜)' : custom === 'extra_sauce' ? '(多醬)' : '';
+            showFloatingText(`📥 ${recipe.name}${customTag} 已送入 HLZ 滑道！`, e.clientX, e.clientY, '#34d399');
+
+            if (state.mode === 'multi') pushSharedStateToFirebase();
+            renderPrepStation();
+            renderHLZChute();
+        };
+
+        window.interactFryer = function(idx, e) {
+            if (!state.isPlaying) return;
+            const f = state.fryers[idx];
+            if (f.status === 'idle') {
+                f.status = 'frying';
+                f.progress = 0;
+                f.dutyDone = false;
+                SoundFX.playPop();
+            } else if (f.status === 'duty') {
+                f.dutyDone = true;
+                f.status = 'frying';
+                SoundFX.playPop();
+                showFloatingText('✨ 完成 30秒 Duty 搖籃！', e.clientX, e.clientY, '#38bdf8');
+            } else if (f.status === 'done') {
+                const yieldCount = f.dutyDone ? 6 : 3;
+                state.friesNoSaltBulk += yieldCount;
+                f.status = 'idle';
+                f.progress = 0;
+                SoundFX.playPop();
+                showFloatingText(`起鍋 +${yieldCount} 份進入【未灑鹽槽】`, e.clientX, e.clientY, '#34d399');
+                if (state.mode === 'multi') pushSharedStateToFirebase();
+            }
+            renderFryer();
+        };
+
+        window.saltFries = function(e) {
+            if (!state.isPlaying) return;
+            if (state.friesNoSaltBulk <= 0) {
+                SoundFX.playError();
+                showFloatingText('未灑鹽槽沒有薯條可調味！', e.clientX, e.clientY, '#f87171');
+                return;
+            }
+            const moveCount = Math.min(3, state.friesNoSaltBulk);
+            state.friesNoSaltBulk -= moveCount;
+            state.friesSaltedBulk += moveCount;
+            SoundFX.playPop();
+            showFloatingText(`🧂 已灑鹽調味 ${moveCount} 份入【已灑鹽槽】`, e.clientX, e.clientY, '#38bdf8');
+            if (state.mode === 'multi') pushSharedStateToFirebase();
+            renderFryer();
+        };
+
+        // K3 薯條站親自鏟裝大/中/小薯放到待出餐架 (正常鹽: 8大/8中/4小；去鹽獨立一排: 最多6份)
+        window.scoopFries = function(size, wantNoSalt, e) {
+            if (!state.isPlaying) return;
+            const cost = FRIES_SIZE_COST[size];
+
+            if (wantNoSalt) {
+                if (state.friesShelfNoSalt.length >= 6) {
+                    SoundFX.playError();
+                    showFloatingText('🌿 去鹽薯條專屬排已滿 (最多 6 份)！', e.clientX, e.clientY, '#f87171');
+                    return;
+                }
+                if (state.friesNoSaltBulk < cost) {
+                    SoundFX.playError();
+                    showFloatingText(`🌿 未灑鹽薯條槽不足 (需 ${cost} 份)！`, e.clientX, e.clientY, '#ef4444');
+                    return;
+                }
+                state.friesNoSaltBulk -= cost;
+                state.friesShelfNoSalt.push({ size, noSalt: true });
+            } else {
+                const maxCap = size === 'S' ? 4 : 8;
+                const curCap = state.friesShelfSalted.filter(f => f.size === size).length;
+                if (curCap >= maxCap) {
+                    SoundFX.playError();
+                    showFloatingText(`🍟 正常鹽${FRIES_SIZE_NAMES[size]}已達上限 (${maxCap}份)！`, e.clientX, e.clientY, '#f87171');
+                    return;
+                }
+                if (state.friesSaltedBulk < cost) {
+                    SoundFX.playError();
+                    showFloatingText(`🧂 已灑鹽薯條槽不足 (需 ${cost} 份)！`, e.clientX, e.clientY, '#fbbf24');
+                    return;
+                }
+                state.friesSaltedBulk -= cost;
+                state.friesShelfSalted.push({ size, noSalt: false });
+            }
+
+            SoundFX.playPop();
+            showFloatingText(`🍟 已鏟裝【${wantNoSalt ? '去鹽' : ''}${FRIES_SIZE_NAMES[size]}】上架！`, e.clientX, e.clientY, '#34d399');
+            if (state.mode === 'multi') pushSharedStateToFirebase();
+            renderFryer();
+        };
+
+        // 外場 F3 從正常鹽薯條架或去鹽專屬排拿取薯條放到托盤
+        window.pickFriesFromShelf = function(isNoSalt, idx, e) {
+            if (!state.isPlaying) return;
+            const list = isNoSalt ? state.friesShelfNoSalt : state.friesShelfSalted;
+            const item = list.splice(idx, 1)[0];
+            if (!item) return;
+            state.tray.fries = item;
+            SoundFX.playPop();
+            if (state.mode === 'multi') pushSharedStateToFirebase();
+            renderFryer();
+            renderTray();
+        };
+
+        // 外場 F1 互動式 POS 按鍵輸入
+        window.setPosDraftBurger = function(burgerId, e) {
+            state.posDraft.burger = burgerId;
+            SoundFX.playPop();
+            renderPOSStation();
+        };
+
+        window.togglePosCustom = function(customType, e) {
+            state.posDraft.burgerCustom = customType;
+            SoundFX.playPop();
+            renderPOSStation();
+        };
+
+        window.setPosDraftFries = function(size, noSalt, e) {
+            state.posDraft.fries = { size, noSalt };
+            SoundFX.playPop();
+            renderPOSStation();
+        };
+
+        window.setPosDraftDrink = function(id, noIce, e) {
+            state.posDraft.drink = { id, noIce };
+            SoundFX.playPop();
+            renderPOSStation();
+        };
+
+        window.clearPosDraft = function() {
+            state.posDraft = { burger: null, burgerCustom: 'none', fries: null, drink: null };
+            SoundFX.playPop();
+            renderPOSStation();
+        };
+
+        window.submitPosOrder = function(e) {
+            if (!state.isPlaying) return;
+            if (state.posQueue.length === 0) {
+                SoundFX.playError();
+                showFloatingText('目前沒有排隊顧客！', e.clientX, e.clientY, '#fbbf24');
+                return;
+            }
+            if (state.orders.length >= 6) {
+                SoundFX.playError();
+                showFloatingText('KDS 訂單螢幕已滿，請先出餐！', e.clientX, e.clientY, '#ef4444');
+                return;
+            }
+
+            const cust = state.posQueue[0];
+            const d = state.posDraft;
+
+            const burgerMatch = d.burger === cust.burger && d.burgerCustom === cust.burgerCustom;
+            const friesMatch = (!d.fries && !cust.fries) ||
+                (d.fries && cust.fries && d.fries.size === cust.fries.size && d.fries.noSalt === cust.fries.noSalt);
+            const drinkMatch = (!d.drink && !cust.drink) ||
+                (d.drink && cust.drink && d.drink.id === cust.drink.id && d.drink.noIce === cust.drink.noIce);
+
+            if (!burgerMatch || !friesMatch || !drinkMatch) {
+                SoundFX.playError();
+                showFloatingText('❌ POS 輸入品項與顧客需求不符，請重新核對！', e.clientX, e.clientY, '#ef4444');
+                return;
+            }
+
+            state.posQueue.shift();
+            pushOrderToKDS(cust);
+            state.posDraft = { burger: null, burgerCustom: 'none', fries: null, drink: null };
+            state.score += 10;
+            showFloatingText('📤 POS 點餐無誤，已送單至 KDS (+$10)', e.clientX, e.clientY, '#34d399');
+            if (state.mode === 'multi') pushSharedStateToFirebase();
+            renderAll();
+        };
+
+        // 外場 F2 飲料與玉米濃湯與冰炫風
+        window.startDrink = function(drinkId, noIce, e) {
+            if (!state.isPlaying) return;
+            if (state.beverageShelf.length >= 5) {
+                SoundFX.playError();
+                showFloatingText('飲品待出餐架已滿 (最多 5 杯)！', e.clientX, e.clientY, '#f87171');
+                return;
+            }
+
+            if (drinkId === 'soup') {
+                state.beverageShelf.push({ id: 'soup', noIce: false });
+                SoundFX.playPop();
+                showFloatingText('🌽 已裝好熱玉米濃湯放入出餐架！', e.clientX, e.clientY, '#fbbf24');
+                if (state.mode === 'multi') pushSharedStateToFirebase();
+                renderBeverageStation();
+                return;
+            }
+
+            const d = state.drinks[drinkId];
+            if (d.busy) return;
+            d.busy = true;
+            d.progress = 0;
+            d.noIce = noIce;
+            SoundFX.playPop();
+            renderBeverageStation();
+        };
+
+        window.makeMcFlurry = function(e) {
+            if (!state.isPlaying) return;
+            if (state.beverageShelf.length >= 5) {
+                SoundFX.playError();
+                showFloatingText('飲品待出餐架已滿！', e.clientX, e.clientY, '#f87171');
+                return;
+            }
+            if (state.mcflurryBroken) {
+                state.mcflurryBroken = false;
+                SoundFX.playPop();
+                showFloatingText('🔧 冰炫風機熱殺菌完成，恢復運作！', e.clientX, e.clientY, '#34d399');
+                renderBeverageStation();
+                return;
+            }
+            if (Math.random() < 0.22) {
+                state.mcflurryBroken = true;
+                SoundFX.playError();
+                showFloatingText('⚠️ 冰炫風機例行熱殺菌中！再點一次重置', e.clientX, e.clientY, '#f87171');
+                renderBeverageStation();
+                return;
+            }
+            state.beverageShelf.push({ id: 'mcflurry', noIce: false });
+            SoundFX.playPop();
+            showFloatingText('🍨 Oreo 冰炫風已備好上架！', e.clientX, e.clientY, '#c084fc');
+            if (state.mode === 'multi') pushSharedStateToFirebase();
+            renderBeverageStation();
+        };
+
+        // 外場 F3 HLZ 取主餐、拿取飲品、BUMP 出餐
+        window.pickFromHLZChute = function(idx, e) {
+            if (!state.isPlaying) return;
+            const item = state.hlzChute.splice(idx, 1)[0];
+            if (!item) return;
+            state.tray.burger = item;
+            SoundFX.playPop();
+            if (state.mode === 'multi') pushSharedStateToFirebase();
+            renderHLZChute();
+            renderTray();
+        };
+
+        window.pickBeverageFromShelf = function(idx, e) {
+            if (!state.isPlaying) return;
+            const item = state.beverageShelf.splice(idx, 1)[0];
+            if (!item) return;
+            state.tray.drink = item;
+            SoundFX.playPop();
+            if (state.mode === 'multi') pushSharedStateToFirebase();
+            renderBeverageStation();
+            renderTray();
+        };
+
+        window.clearTray = function(e) {
+            state.tray = { burger: null, fries: null, drink: null };
+            SoundFX.playPop();
+            renderTray();
+        };
+
+        window.serveOrder = function(orderId, event) {
+            if (!state.isPlaying) return;
+            const idx = state.orders.findIndex(o => o.id === orderId);
+            if (idx === -1) return;
+            const ord = state.orders[idx];
+
+            const burgerMatch = (!ord.burger && !state.tray.burger) ||
+                (ord.burger && state.tray.burger && ord.burger === state.tray.burger.id && ord.burgerCustom === state.tray.burger.custom);
+            const friesMatch = (!ord.fries && !state.tray.fries) ||
+                (ord.fries && state.tray.fries && ord.fries.size === state.tray.fries.size && ord.fries.noSalt === state.tray.fries.noSalt);
+            const drinkMatch = (!ord.drink && !state.tray.drink) ||
+                (ord.drink && state.tray.drink && ord.drink.id === state.tray.drink.id && ord.drink.noIce === state.tray.drink.noIce);
+
+            const cx = event ? event.clientX : window.innerWidth / 2;
+            const cy = event ? event.clientY : 140;
+
+            if (!burgerMatch || !friesMatch || !drinkMatch) {
+                SoundFX.playError();
+                state.combo = 1;
+                renderHUD();
+                let reason = '托盤內容與訂單不符！';
+                if (!burgerMatch) reason = '主餐品項或客製化(去酸黃瓜/多醬)不符！';
+                else if (!friesMatch) reason = '薯條尺寸(大/中/小)或去鹽需求不符！';
+                else if (!drinkMatch) reason = '飲品/濃湯或去冰需求不符！';
+                showFloatingText(`❌ ${reason}`, cx, cy, '#ef4444');
+                return;
+            }
+
+            state.orders.splice(idx, 1);
+            state.tray = { burger: null, fries: null, drink: null };
+
+            const timeBonus = ord.timeLeft > ord.maxTime * 0.5 ? 20 : 0;
+            const earned = Math.round((ord.price + timeBonus) * (1 + (state.combo - 1) * 0.15));
+
+            state.score += earned;
+            state.ordersCompleted++;
+            state.combo = Math.min(8, state.combo + 1);
+            state.maxCombo = Math.max(state.maxCombo, state.combo);
+
+            SoundFX.playSuccess();
+            showFloatingText(`🎉 完美 BUMP 出餐！+$${earned}`, cx, cy, '#34d399');
+
+            if (state.mode === 'multi') pushSharedStateToFirebase();
+            renderAll();
+        };
+
+        // ----------------------------------------------------------------------
+        // 10. UI 畫面渲染函式
+        // ----------------------------------------------------------------------
+        function renderAll() {
+            renderHUD();
+            renderKDS();
+            renderGrill();
+            renderUHC();
+            renderToaster();
+            renderPrepStation();
+            renderFryer();
+            renderPOSStation();
+            renderBeverageStation();
+            renderHLZChute();
+            renderTray();
+        }
+
+        function renderHUD() {
+            const mins = String(Math.floor(state.timeLeft / 60)).padStart(2, '0');
+            const secs = String(state.timeLeft % 60).padStart(2, '0');
+            const timerEl = document.getElementById('timer-display');
+            timerEl.textContent = `${mins}:${secs}`;
+            timerEl.className = `font-mono-num text-base sm:text-xl font-extrabold ${state.timeLeft <= 20 ? 'text-rose-500 animate-pulse' : 'text-yellow-400'}`;
+
+            document.getElementById('score-display').textContent = `$${state.score}`;
+            document.getElementById('combo-display').textContent = `x${state.combo}`;
+
+            const chuteAlert = document.getElementById('chute-alert-text');
+            if (chuteAlert) {
+                const totalFries = (state.friesShelfSalted?.length || 0) + (state.friesShelfNoSalt?.length || 0);
+                chuteAlert.textContent = `HLZ滑道:${state.hlzChute.length} | 薯條架:${totalFries} (去鹽:${state.friesShelfNoSalt?.length || 0}) | 飲品架:${state.beverageShelf.length}`;
+            }
+        }
+
+        function renderKDS() {
+            const container = document.getElementById('orders-container');
+            if (state.orders.length === 0) {
+                container.innerHTML = `
+                    <div class="w-full flex items-center justify-center text-slate-500 text-xs sm:text-sm font-semibold border-2 border-dashed border-slate-800 rounded-2xl p-4">
+                        KDS 目前無待處理訂單，等待櫃檯送單...
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = state.orders.map(ord => {
+                const pct = Math.max(0, Math.min(100, (ord.timeLeft / ord.maxTime) * 100));
+                const isUrgent = ord.timeLeft <= 14;
+                const barColor = pct > 50 ? 'bg-emerald-400' : pct > 25 ? 'bg-amber-400' : 'bg-rose-500';
+                const burgerInfo = BURGER_RECIPES[ord.burger];
+
+                const customTag = ord.burgerCustom === 'no_pickle'
+                    ? '<span class="bg-rose-600 text-white text-[10px] px-1.5 py-0.5 rounded font-black">去酸黃瓜</span>'
+                    : ord.burgerCustom === 'extra_sauce'
+                    ? '<span class="bg-amber-600 text-white text-[10px] px-1.5 py-0.5 rounded font-black">多醬</span>'
+                    : '';
+
+                const friesLabel = ord.fries
+                    ? `${FRIES_SIZE_NAMES[ord.fries.size]} ${ord.fries.noSalt ? '<span class="bg-emerald-600 text-white text-[10px] px-1 rounded">去鹽</span>' : ''}`
+                    : '<span class="text-slate-400">無配餐</span>';
+
+                const dMap = { cola: '可樂', sprite: '雪碧', soup: '玉米濃湯', mcflurry: 'Oreo冰炫風' };
+                const drinkLabel = ord.drink
+                    ? `${dMap[ord.drink.id]} ${ord.drink.noIce ? '<span class="bg-sky-600 text-white text-[10px] px-1 rounded">去冰</span>' : ''}`
+                    : '<span class="text-slate-400">無飲料</span>';
+
+                return `
+                    <div onclick="serveOrder(${ord.id}, event)"
+                         class="cursor-pointer shrink-0 w-[195px] sm:w-[215px] bg-slate-100 text-slate-900 rounded-2xl border-4 ${isUrgent ? 'border-rose-500 urgent-order' : 'border-slate-300'} shadow-lg overflow-hidden flex flex-col justify-between transition transform hover:-translate-y-0.5 active:scale-95">
+                        <div class="${isUrgent ? 'bg-rose-600' : 'bg-slate-800'} text-white px-2.5 py-1 flex items-center justify-between text-xs font-black">
+                            <span>#${ord.id} ${ord.channel}</span>
+                            <span class="font-mono-num">${ord.timeLeft}s</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-slate-300">
+                            <div class="${barColor} h-full transition-all duration-300" style="width: ${pct}%"></div>
+                        </div>
+                        <div class="p-2 space-y-1 text-xs font-bold flex-1">
+                            <div class="flex flex-wrap items-center gap-1 bg-amber-100 px-1.5 py-1 rounded-lg">
+                                <span>${burgerInfo.icon} ${burgerInfo.name}</span>
+                                ${customTag}
+                            </div>
+                            <div class="flex items-center gap-1 px-1 text-[11px]">
+                                <span>🍟</span><span>${friesLabel}</span>
+                            </div>
+                            <div class="flex items-center gap-1 px-1 text-[11px]">
+                                <span>🥤</span><span>${drinkLabel}</span>
+                            </div>
+                        </div>
+                        <div class="bg-emerald-600 hover:bg-emerald-500 text-white text-center text-[11px] font-black py-1 uppercase tracking-wider">
+                            🛎️ BUMP 出餐 ($${ord.price})
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderGrill() {
+            state.grill.forEach((slot, idx) => {
+                const el = document.getElementById(`grill-slot-${idx}`);
+                if (!el) return;
+                const meatLabel = slot.type === 'beef' ? '10:1 牛肉餅' : '麥香雞排';
+                const meatIcon = slot.type === 'beef' ? '🥩' : '🍗';
+                let border = 'border-slate-700 bg-slate-950';
+                let statusText = `點擊放${meatLabel}`;
+                let barColor = 'bg-orange-500';
+                let barWidth = 0;
+
+                if (slot.status === 'cooking') {
+                    border = 'border-orange-500 bg-orange-950/30';
+                    statusText = `壓煎中 ${Math.min(100, slot.progress)}%`;
+                    barWidth = Math.min(100, slot.progress);
+                } else if (slot.status === 'ready') {
+                    border = slot.seasoned ? 'border-emerald-400 bg-emerald-950/50 animate-pulse' : 'border-yellow-400 bg-yellow-950/40 animate-pulse';
+                    statusText = slot.seasoned ? '✅ 已調味！點入 UHC' : '🧂 點擊灑鹽胡椒！';
+                    barColor = slot.seasoned ? 'bg-emerald-400' : 'bg-yellow-400';
+                    barWidth = 100;
+                } else if (slot.status === 'burned') {
+                    border = 'border-rose-600 bg-rose-950/60';
+                    statusText = '💀 燒焦！點擊丟棄';
+                    barColor = 'bg-rose-600';
+                    barWidth = 100;
+                }
+
+                el.className = `cursor-pointer ${border} border-2 rounded-xl p-2.5 text-center transition active:scale-95 flex flex-col justify-between min-h-[104px]`;
+                el.innerHTML = `
+                    <div class="text-xs font-bold text-slate-400">${idx === 0 ? '左煎爐 #1' : '右煎爐 #2'}</div>
+                    <div class="my-1 text-2xl">${meatIcon}</div>
+                    <div class="text-[11px] font-black text-white">${statusText}</div>
+                    <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden mt-1">
+                        <div class="${barColor} h-full transition-all duration-150" style="width: ${barWidth}%"></div>
+                    </div>
+                `;
+            });
+        }
+
+        function renderUHC() {
+            const container = document.getElementById('uhc-container');
+            if (!container) return;
+            if (state.uhcSlots.length === 0) {
+                container.innerHTML = `<div class="col-span-3 text-center text-[11px] text-slate-600 py-3">UHC 空盤中，請盡快煎肉補貨</div>`;
+                return;
+            }
+            container.innerHTML = state.uhcSlots.map((item, idx) => {
+                const isExpired = item.life <= 0;
+                const isLow = item.life > 0 && item.life <= 15;
+                const lightClass = isExpired
+                    ? 'border-rose-500 bg-rose-950/70 text-rose-300 animate-pulse'
+                    : isLow
+                    ? 'border-amber-400 bg-amber-950/50 text-amber-200'
+                    : 'border-emerald-500/60 bg-emerald-950/40 text-emerald-200';
+                return `
+                    <div onclick="discardExpiredUHC(${idx}, event)" class="cursor-pointer border ${lightClass} rounded-lg p-1.5 text-center transition">
+                        <div class="text-xs font-black">${item.type === 'beef' ? '🥩 牛肉' : '🍗 雞排'}</div>
+                        <div class="font-mono-num text-[10px] font-bold">${isExpired ? '🔴 過期丟棄' : `🟢 ${item.life}s`}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderToaster() {
+            const countEl = document.getElementById('toasted-buns-count');
+            const timerEl = document.getElementById('toaster-timer');
+            if (countEl) countEl.textContent = state.toastedBuns;
+            if (timerEl) timerEl.textContent = state.toaster.isToasting ? `${state.toaster.progress}%` : '待命';
+        }
+
+        function renderPrepStation() {
+            const titleEl = document.getElementById('prep-target-title');
+            const viewEl = document.getElementById('prep-layers-view');
+            const btnFinish = document.getElementById('btn-finish-burger');
+            if (!titleEl) return;
+
+            if (!state.prep.targetId) {
+                titleEl.textContent = '請先選擇包裝盒/包裝紙';
+                viewEl.innerHTML = `<span class="text-xs text-slate-600">倒裝法：包裝 → 烤麵包 → 醬料 → 配料 → UHC肉排</span>`;
+                btnFinish.disabled = true;
+                btnFinish.className = 'w-full py-1.5 rounded-xl font-black text-xs bg-slate-800 text-slate-500 cursor-not-allowed transition';
+                return;
+            }
+
+            const recipe = BURGER_RECIPES[state.prep.targetId];
+            titleEl.textContent = `倒裝製作中：${recipe.icon} ${recipe.name}`;
+
+            if (state.prep.layers.length === 0) {
+                viewEl.innerHTML = `<span class="text-xs text-amber-400/80 font-bold">已備好包裝，請加入烤麵包、醬料、配料與肉排</span>`;
+            } else {
+                viewEl.innerHTML = state.prep.layers.map(ing => `
+                    <span class="bg-slate-800 border border-slate-600 text-white text-[11px] font-bold px-2 py-0.5 rounded-md">
+                        ${INGREDIENT_LABELS[ing]}
+                    </span>
+                `).join('');
+            }
+
+            btnFinish.disabled = false;
+            btnFinish.className = 'w-full py-1.5 rounded-xl font-black text-xs bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 shadow cursor-pointer transition';
+        }
+
+        function renderFryer() {
+            state.fryers.forEach((f, idx) => {
+                const el = document.getElementById(`fryer-slot-${idx}`);
+                if (!el) return;
+                let border = 'border-slate-700 bg-slate-950';
+                let text = '點擊下鍋炸薯條';
+                let barColor = 'bg-yellow-400';
+                let barWidth = 0;
+
+                if (f.status === 'frying') {
+                    border = 'border-yellow-500 bg-yellow-950/30';
+                    text = `油炸中 ${Math.min(100, f.progress)}%`;
+                    barWidth = Math.min(100, f.progress);
+                } else if (f.status === 'duty') {
+                    border = 'border-sky-400 bg-sky-950/60 animate-bounce';
+                    text = '🔔 30s Duty！點擊搖籃';
+                    barColor = 'bg-sky-400';
+                    barWidth = Math.min(100, f.progress);
+                } else if (f.status === 'done') {
+                    border = 'border-emerald-400 bg-emerald-950/50 animate-pulse';
+                    text = '🚨 嗶嗶！點擊起鍋';
+                    barColor = 'bg-emerald-400';
+                    barWidth = 100;
+                }
+
+                el.className = `cursor-pointer ${border} border-2 rounded-xl p-2 text-center transition active:scale-95 flex flex-col justify-between min-h-[86px]`;
+                el.innerHTML = `
+                    <div class="text-[11px] font-bold text-slate-400">${idx + 1}號油炸籃</div>
+                    <div class="text-xl">🧺</div>
+                    <div class="text-[11px] font-black text-white">${text}</div>
+                    <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden mt-1">
+                        <div class="${barColor} h-full transition-all duration-150" style="width: ${barWidth}%"></div>
+                    </div>
+                `;
+            });
+
+            document.getElementById('fries-nosalt-bulk').textContent = state.friesNoSaltBulk;
+            document.getElementById('fries-salted-bulk').textContent = state.friesSaltedBulk;
+
+            const saltedList = state.friesShelfSalted || [];
+            const noSaltList = state.friesShelfNoSalt || [];
+
+            const countL = saltedList.filter(f => f.size === 'L').length;
+            const countM = saltedList.filter(f => f.size === 'M').length;
+            const countS = saltedList.filter(f => f.size === 'S').length;
+
+            document.getElementById('fries-salted-L-count').textContent = countL;
+            document.getElementById('fries-salted-M-count').textContent = countM;
+            document.getElementById('fries-salted-S-count').textContent = countS;
+            document.getElementById('fries-nosalt-shelf-count').textContent = noSaltList.length;
+
+            const k3SaltedEl = document.getElementById('k3-fries-salted-shelf');
+            if (k3SaltedEl) {
+                k3SaltedEl.innerHTML = saltedList.length === 0
+                    ? `<span class="text-[10px] text-slate-600">尚未鏟裝正常鹽薯條...</span>`
+                    : saltedList.map(item => `
+                        <span class="bg-amber-600 text-white text-[10px] font-black px-1.5 py-0.5 rounded shadow">
+                            🍟${FRIES_SIZE_NAMES[item.size]}
+                        </span>`).join('');
+            }
+
+            const k3NoSaltEl = document.getElementById('k3-fries-nosalt-shelf');
+            if (k3NoSaltEl) {
+                k3NoSaltEl.innerHTML = noSaltList.length === 0
+                    ? `<span class="text-[10px] text-slate-600">尚未鏟裝去鹽薯條...</span>`
+                    : noSaltList.map(item => `
+                        <span class="bg-emerald-600 text-white text-[10px] font-black px-1.5 py-0.5 rounded shadow">
+                            🌿去鹽${FRIES_SIZE_NAMES[item.size]}
+                        </span>`).join('');
+            }
+
+            const f3SaltedPicker = document.getElementById('f3-fries-salted-picker');
+            if (f3SaltedPicker) {
+                f3SaltedPicker.innerHTML = saltedList.length === 0
+                    ? `<span class="text-[10px] text-slate-600">等待 K3 薯條站鏟裝上架...</span>`
+                    : saltedList.map((item, idx) => `
+                        <button onclick="pickFriesFromShelf(false, ${idx}, event)" class="bg-amber-600 hover:bg-amber-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded shadow active:scale-95">
+                            🍟${FRIES_SIZE_NAMES[item.size]}
+                        </button>`).join('');
+            }
+
+            const f3NoSaltPicker = document.getElementById('f3-fries-nosalt-picker');
+            if (f3NoSaltPicker) {
+                f3NoSaltPicker.innerHTML = noSaltList.length === 0
+                    ? `<span class="text-[10px] text-slate-600">無去鹽薯條...</span>`
+                    : noSaltList.map((item, idx) => `
+                        <button onclick="pickFriesFromShelf(true, ${idx}, event)" class="bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded shadow active:scale-95">
+                            🌿去鹽${FRIES_SIZE_NAMES[item.size]}
+                        </button>`).join('');
+            }
+        }
+
+        function renderPOSStation() {
+            const q = state.posQueue;
+            const countEl = document.getElementById('pos-queue-count');
+            const cardEl = document.getElementById('pos-customer-card');
+            if (!countEl || !cardEl) return;
+
+            countEl.textContent = q.length;
+            const dMap = { cola: '可樂', sprite: '雪碧', soup: '玉米濃湯', mcflurry: 'Oreo冰炫風' };
+
+            if (q.length === 0) {
+                cardEl.innerHTML = `<span class="text-xs text-slate-500 font-bold">目前窗口無排隊顧客...</span>`;
+            } else {
+                const c = q[0];
+                const bInfo = BURGER_RECIPES[c.burger];
+                const customTxt = c.burgerCustom === 'no_pickle' ? ' (去酸黃瓜)' : c.burgerCustom === 'extra_sauce' ? ' (多醬)' : '';
+                const fTxt = c.fries ? ` + ${FRIES_SIZE_NAMES[c.fries.size]}${c.fries.noSalt ? '(去鹽)' : ''}` : '';
+                const dTxt = c.drink ? ` + ${dMap[c.drink.id]}${c.drink.noIce ? '(去冰)' : ''}` : '';
+
+                cardEl.innerHTML = `
+                    <div class="text-[11px] font-black text-indigo-400">🗣️ ${c.channel} 顧客點餐內容：</div>
+                    <div class="text-xs sm:text-sm font-black text-white mt-0.5">${bInfo.icon} ${bInfo.name}${customTxt}</div>
+                    <div class="text-xs font-bold text-amber-300">${fTxt}${dTxt}</div>
+                `;
+            }
+
+            const previewEl = document.getElementById('pos-draft-preview');
+            if (previewEl && state.posDraft) {
+                const d = state.posDraft;
+                const parts = [];
+                if (d.burger) {
+                    const cTxt = d.burgerCustom === 'no_pickle' ? '(去酸黃瓜)' : d.burgerCustom === 'extra_sauce' ? '(多醬)' : '';
+                    parts.push(`${BURGER_RECIPES[d.burger].name}${cTxt}`);
+                }
+                if (d.fries) parts.push(`${FRIES_SIZE_NAMES[d.fries.size]}${d.fries.noSalt ? '(去鹽)' : ''}`);
+                if (d.drink) parts.push(`${dMap[d.drink.id]}${d.drink.noIce ? '(去冰)' : ''}`);
+                previewEl.textContent = parts.length > 0 ? `POS 待送單：${parts.join(' + ')}` : 'POS 待送單：尚未輸入品項';
+            }
+        }
+
+        function renderBeverageStation() {
+            const mcText = document.getElementById('mcflurry-status-text');
+            const mcBtn = document.getElementById('btn-mcflurry');
+            if (mcText && mcBtn) {
+                if (state.mcflurryBroken) {
+                    mcText.textContent = '狀態：⚠️ 例行熱殺菌中';
+                    mcText.className = 'text-[11px] text-rose-400 font-black animate-pulse';
+                    mcBtn.textContent = '🔧 點擊重置';
+                    mcBtn.className = 'bg-rose-600 hover:bg-rose-500 text-white font-black px-3 py-1.5 rounded-xl text-xs shadow transition';
+                } else {
+                    mcText.textContent = '狀態：✅ 運轉正常';
+                    mcText.className = 'text-[11px] text-emerald-400 font-bold';
+                    mcBtn.textContent = '製作冰炫風';
+                    mcBtn.className = 'bg-purple-600 hover:bg-purple-500 text-white font-black px-3 py-1.5 rounded-xl text-xs shadow transition';
+                }
+            }
+
+            const shelf = state.beverageShelf || [];
+            document.getElementById('bev-shelf-count').textContent = shelf.length;
+            const dMap = { cola: '🥤可樂', sprite: '🍋雪碧', soup: '🌽濃湯', mcflurry: '🍨冰炫風' };
+
+            const shelfHtml = shelf.length === 0
+                ? `<span class="text-[10px] text-slate-600">尚未備好飲品...</span>`
+                : shelf.map(item => `
+                    <span class="bg-sky-700 text-white text-[10px] font-bold px-2 py-0.5 rounded">
+                        ${dMap[item.id]}${item.noIce ? '(去冰)' : ''}
+                    </span>`).join('');
+
+            const f2List = document.getElementById('f2-bev-shelf-list');
+            if (f2List) f2List.innerHTML = shelfHtml;
+
+            const f3Picker = document.getElementById('f3-beverage-picker');
+            if (f3Picker) {
+                f3Picker.innerHTML = shelf.length === 0
+                    ? `<span class="text-[10px] text-slate-600">等待飲料站出杯...</span>`
+                    : shelf.map((item, idx) => `
+                        <button onclick="pickBeverageFromShelf(${idx}, event)" class="bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-black px-2 py-0.5 rounded shadow active:scale-95">
+                            ${dMap[item.id]}${item.noIce ? '(去冰)' : ''}
+                        </button>`).join('');
+            }
+        }
+
+        function renderHLZChute() {
+            const container = document.getElementById('hlz-chute-container');
+            const countEl = document.getElementById('hlz-count');
+            if (!container || !countEl) return;
+
+            countEl.textContent = `${state.hlzChute.length} / 5`;
+            if (state.hlzChute.length === 0) {
+                container.innerHTML = `<span class="text-[11px] text-slate-600">等待內場打包送入滑道...</span>`;
+                return;
+            }
+            container.innerHTML = state.hlzChute.map((item, idx) => {
+                const cTag = item.custom === 'no_pickle' ? '(去酸黃瓜)' : item.custom === 'extra_sauce' ? '(多醬)' : '';
+                return `
+                    <button onclick="pickFromHLZChute(${idx}, event)" class="shrink-0 bg-amber-600 hover:bg-amber-500 active:scale-95 text-white font-black text-xs px-2.5 py-1.5 rounded-xl shadow flex items-center gap-1">
+                        <span>${item.icon}</span>
+                        <span>${item.name}${cTag}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function renderTray() {
+            const bEl = document.getElementById('tray-burger');
+            const fEl = document.getElementById('tray-fries');
+            const dEl = document.getElementById('tray-drink');
+            if (!bEl) return;
+
+            if (state.tray.burger) {
+                const cTag = state.tray.burger.custom === 'no_pickle' ? '(去酸黃瓜)' : state.tray.burger.custom === 'extra_sauce' ? '(多醬)' : '';
+                bEl.innerHTML = `<span class="text-white font-black">${state.tray.burger.icon} ${state.tray.burger.name}</span><span class="text-[9px] text-yellow-200">${cTag}</span>`;
+                bEl.className = 'bg-emerald-600 rounded-lg p-1.5 shadow flex flex-col justify-center min-h-[46px]';
+            } else {
+                bEl.textContent = '無主餐';
+                bEl.className = 'bg-black/35 rounded-lg p-1.5 border border-white/10 text-slate-300 flex flex-col justify-center min-h-[46px]';
+            }
+
+            if (state.tray.fries) {
+                const sz = FRIES_SIZE_NAMES[state.tray.fries.size];
+                const ns = state.tray.fries.noSalt ? '(去鹽)' : '(正常鹽)';
+                fEl.innerHTML = `<span class="text-white font-black">🍟 ${sz}</span><span class="text-[9px] text-yellow-200">${ns}</span>`;
+                fEl.className = 'bg-emerald-600 rounded-lg p-1.5 shadow flex flex-col justify-center min-h-[46px]';
+            } else {
+                fEl.textContent = '無配餐';
+                fEl.className = 'bg-black/35 rounded-lg p-1.5 border border-white/10 text-slate-300 flex flex-col justify-center min-h-[46px]';
+            }
+
+            if (state.tray.drink) {
+                const dMap = { cola: '🥤 可樂', sprite: '🍋 雪碧', soup: '🌽 玉米濃湯', mcflurry: '🍨 冰炫風' };
+                const iceTag = state.tray.drink.noIce ? '(去冰)' : '';
+                dEl.innerHTML = `<span class="text-white font-black">${dMap[state.tray.drink.id]}</span><span class="text-[9px] text-yellow-200">${iceTag}</span>`;
+                dEl.className = 'bg-emerald-600 rounded-lg p-1.5 shadow flex flex-col justify-center min-h-[46px]';
+            } else {
+                dEl.textContent = '無飲料';
+                dEl.className = 'bg-black/35 rounded-lg p-1.5 border border-white/10 text-slate-300 flex flex-col justify-center min-h-[46px]';
+            }
+        }
+
+        function endGame() {
+            state.isPlaying = false;
+            clearInterval(mainLoopInterval);
+            clearInterval(orderSpawnInterval);
+            SoundFX.playFryerAlarm();
+
+            document.getElementById('final-score').textContent = `$${state.score}`;
+            document.getElementById('final-orders').textContent = `${state.ordersCompleted} 筆`;
+            document.getElementById('final-failed').textContent = `${state.ordersFailed} 筆`;
+
+            let rank = '見習計時夥伴';
+            if (state.score >= 1000) rank = '👑 黃金拱門傳奇營運長';
+            else if (state.score >= 650) rank = '🔥 MFY 尖峰戰神值班經理';
+            else if (state.score >= 350) rank = '⭐ 熟練內外場訓練員';
+
+            document.getElementById('rank-title').textContent = rank;
+            document.getElementById('gameover-modal').classList.remove('hidden');
+        }
+
+        function showFloatingText(text, x, y, color = '#ffffff') {
+            const el = document.createElement('div');
+            el.textContent = text;
+            el.style.left = `${Math.min(window.innerWidth - 220, Math.max(12, x - 60))}px`;
+            el.style.top = `${Math.max(20, y - 20)}px`;
+            el.style.color = color;
+            el.className = 'fixed z-50 font-black text-xs sm:text-sm drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] float-feedback';
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 950);
+        }
+
+        // 初始化大廳預設選項
+        renderSingleStationOptions();
+    </script>
+</body>
+</html>
