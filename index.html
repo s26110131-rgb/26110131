@@ -19,6 +19,7 @@
       --purple: #9d00ff;
       --gold: #ffbe00;
       --green: #00ff66;
+      --orange: #ff6b00;
       --dark-gray: #1a1d26;
       --locked-gray: #3a3f52;
       --text-main: #e2e8f0;
@@ -248,7 +249,7 @@
     }
 
     .progress-fill {
-      width: 37.5%; /* 6/16 = 37.5% */
+      width: 43.75%; /* 7/16 = 43.75% */
       height: 100%;
       background: linear-gradient(90deg, var(--cyan), var(--pink));
       box-shadow: 0 0 10px var(--cyan);
@@ -490,6 +491,27 @@
       text-shadow: 0 0 10px rgba(255, 190, 0, 0.9);
     }
 
+    /* Week 7 專屬電競橘霓虹樣式 */
+    .quest-card.unlocked:nth-child(7) {
+      border-color: rgba(255, 107, 0, 0.5);
+    }
+    .quest-card.unlocked:nth-child(7)::before {
+      background: var(--orange);
+      box-shadow: 0 0 10px var(--orange);
+    }
+    .quest-card.unlocked:nth-child(7) .quest-week {
+      background: rgba(255, 107, 0, 0.18);
+      color: #ff9e59;
+      border-color: rgba(255, 107, 0, 0.5);
+    }
+    .quest-card.unlocked:nth-child(7):hover {
+      border-color: var(--orange);
+      box-shadow: 0 10px 30px rgba(255, 107, 0, 0.35), inset 0 0 15px rgba(255, 107, 0, 0.15);
+    }
+    .quest-card.unlocked:nth-child(7):hover .quest-title {
+      text-shadow: 0 0 10px rgba(255, 107, 0, 0.9);
+    }
+
     .quest-card.locked {
       background: var(--card-locked);
       border-color: rgba(255, 255, 255, 0.04);
@@ -563,8 +585,8 @@
       <!-- EXP / Level Progress Bar -->
       <div class="stats-bar">
         <div class="stats-info">
-          <span class="stats-level">LVL. 06 / 16</span>
-          <span class="stats-exp">EXP: 37.5%</span>
+          <span class="stats-level">LVL. 07 / 16</span>
+          <span class="stats-exp">EXP: 43.75%</span>
         </div>
         <div class="progress-track">
           <div class="progress-fill"></div>
@@ -631,13 +653,13 @@
           <div class="quest-title">Week 6 - 拍照二選一投票器</div>
         </a>
 
-        <!-- WEEK 7 (Locked) -->
-        <a href="#" class="quest-card locked" onclick="event.preventDefault();">
+        <!-- WEEK 7 (Unlocked) -->
+        <a href="w7/index.html" class="quest-card unlocked">
           <div class="quest-header">
             <span class="quest-week">STAGE 07</span>
-            <span class="quest-status">🔒 LOCKED</span>
+            <span class="quest-status">✓ UNLOCKED</span>
           </div>
-          <div class="quest-title">Week 7 - 未解鎖任務</div>
+          <div class="quest-title">Week 7 - 校園美食自拍牆</div>
         </a>
 
         <!-- WEEK 8 (Locked) -->
